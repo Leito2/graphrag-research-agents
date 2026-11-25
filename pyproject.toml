@@ -4,17 +4,18 @@ version = "0.1.0"
 description = "GraphRAG multi-agent research assistant over an Obsidian study vault (LangGraph, Neo4j, MCP)."
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = ["researchcore", "researchadapters"]
+dependencies = ["researchcore", "researchadapters", "ingest"]
 
 [tool.uv]
 package = false
 
 [tool.uv.workspace]
-members = ["packages/*"]
+members = ["packages/*", "services/ingest"]
 
 [tool.uv.sources]
 researchcore = { workspace = true }
 researchadapters = { workspace = true }
+ingest = { workspace = true }
 
 [dependency-groups]
 dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.6", "import-linter>=2.1"]
@@ -27,14 +28,16 @@ target-version = "py312"
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["researchcore", "researchadapters"]
+known-first-party = ["researchcore", "researchadapters", "ingest"]
 
 [tool.pytest.ini_options]
-testpaths = ["packages/researchcore/tests", "packages/researchadapters/tests", "tests"]
+testpaths = ["packages/researchcore/tests", "packages/researchadapters/tests", "services/ingest/tests", "tests"]
+addopts = "-m \"not integration\""
+markers = ["integration: needs the Docker services (docker compose up -d neo4j)"]
 
 # Hexagonal dependency rule (ADR-012), checked by `lint-imports` in CI.
 [tool.importlinter]
-root_packages = ["researchcore", "researchadapters"]
+root_packages = ["researchcore", "researchadapters", "ingest"]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
@@ -48,3 +51,9 @@ name = "The core does no I/O through frameworks or drivers"
 type = "forbidden"
 source_modules = ["researchcore"]
 forbidden_modules = ["neo4j", "qdrant_client", "httpx", "requests", "fastapi", "langgraph", "langchain_core", "mcp"]
+
+[[tool.importlinter.contracts]]
+name = "Nothing below the services imports ingest"
+type = "forbidden"
+source_modules = ["researchcore", "researchadapters"]
+forbidden_modules = ["ingest"]

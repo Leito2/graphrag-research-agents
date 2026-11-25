@@ -122,19 +122,22 @@ def run_evaluation(
         answer_models.add(answer.model) if answer.model else None
         degraded += answer.degraded
         failed += answer.error is not None
+        # community evidence (global mode) resolves to its member notes for citation precision
+        resolve = getattr(retriever, "cited_notes", None)
+        cited = resolve(answer) if resolve else answer.cited_notes
         row = {
             "id": q.id,
             "type": q.type,
             "question": q.question,
             "answer": answer.text,
-            "cited": list(answer.cited_notes),
+            "cited": list(cited),
             "abstained": answer.insufficient,
         }
         if q.type != "unanswerable":
             verdict = None if answer.insufficient else judge.judge(q.question, q.expected, answer.text)
             judgments += [verdict] if verdict else []
             row["correct"] = bool(verdict and verdict.correct)
-            row["citation_precision"] = citation_precision(answer.cited_notes, q.sources)
+            row["citation_precision"] = citation_precision(cited, q.sources)
         rows.append(row)
 
     per_type = {}
@@ -186,7 +189,9 @@ def run_evaluation(
         abstention_f1=abstention_f1([(r["abstained"], r["type"] == "unanswerable") for r in rows]),
         recall_at_10=recall_at_k(
             [(retriever.rank_notes(h.query, 10, exclude=h.source), h.target) for h in hidden_links], 10
-        ),
+        )
+        if getattr(retriever, "supports_link_prediction", True)
+        else None,
         judge_agreement=agreement,
         degraded_calls=degraded,
         tokens={

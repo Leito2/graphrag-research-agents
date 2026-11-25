@@ -155,7 +155,10 @@ def test_req_61_other_errors_propagate():
 def test_req_62_failed_search_and_unresponsive_engines_are_named_once_and_the_round_goes_on():
     url = "https://a.test/1"
     researcher, search, _, _ = build(
-        {"q2": [hit(url)]}, {url: page(url)}, replies=[relevant("kept")], unresponsive=("brave", "bing"),
+        {"q2": [hit(url)]},
+        {url: page(url)},
+        replies=[relevant("kept")],
+        unresponsive=("brave", "bing"),
         failing={"q1", "q3"},
     )
     result = researcher.round(queries("q1", "q2", "q3", "q4"))
@@ -167,6 +170,17 @@ def test_req_62_failed_search_and_unresponsive_engines_are_named_once_and_the_ro
 
 def test_req_62_no_evidence_after_a_failed_search_degrades_the_step_and_names_searxng():
     researcher, _, _, _ = build(failing={"q1"})
+    result = researcher.round(queries("q1"))
+    assert result.evidence == []
+    assert result.degraded
+    assert result.degraded_providers == ["searxng"]
+
+
+def test_req_62_a_search_that_returns_no_usable_page_also_degrades_the_step_and_names_searxng():
+    url = "https://a.test/1"
+    researcher, _, _, _ = build(
+        {"q1": [hit(url)]}, {url: page(url)}, replies=[json.dumps({"relevant": False, "passages": []})]
+    )
     result = researcher.round(queries("q1"))
     assert result.evidence == []
     assert result.degraded

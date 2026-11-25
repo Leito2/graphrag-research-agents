@@ -70,13 +70,11 @@ class WebResearcher:
 
     def round(self, queries: list[SubQuestion]) -> WebRound:
         providers: list[str] = []
-        search_failed = False
         found: dict[str, tuple[str, SubQuestion]] = {}  # canonical url -> (original url, query that found it)
         for query in queries[:MAX_QUERIES]:
             try:
                 answer = self._search.search(query.text)
             except SearchUnavailable:
-                search_failed = True
                 _add(providers, "searxng")
                 continue
             for engine in answer.unresponsive:
@@ -113,7 +111,7 @@ class WebResearcher:
                         content_hash=hashlib.sha256(summary.encode("utf-8")).hexdigest(),
                     )
                 )
-        if not evidence and search_failed:
+        if not evidence and queries:  # SearXNG failed or found nothing usable: vault only (REQ-62)
             _add(providers, "searxng")
             degraded = True
         return WebRound(evidence, dropped, providers, degraded)

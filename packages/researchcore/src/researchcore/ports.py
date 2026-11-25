@@ -98,17 +98,22 @@ class Completion:
     degraded: bool                      # a low-quality last resort answered: the mock or a degraded link
     prompt_tokens: int
     completion_tokens: int
+    flags: tuple[str, ...] = ()         # guardrail findings the gateway reported (REQ-09)
 
 
 class LLMOutputError(RuntimeError):
     """The model produced no output matching the requested JSON schema (the gateway's repair also failed)."""
 
 
+class UntrustedContentBlocked(RuntimeError):
+    """The gateway refused a request because its untrusted content looks like a prompt injection (REQ-61)."""
+
+
 class LLM(Protocol):
     """Every language-model call goes through the llm-gateway (ADR-008), by alias, never by model."""
 
     def complete(self, alias: str, messages: list[dict], *, json_schema: dict | None = None,
-                 max_tokens: int | None = None) -> Completion: ...
+                 max_tokens: int | None = None, untrusted: bool = False) -> Completion: ...
 
 
 class GraphQuery(Protocol):

@@ -65,3 +65,11 @@ def test_req_24_excluded_note_text_is_refused():
         vault_llm.complete("smart", [{"role": "user", "content": "x"}], carries_vault_text=True,
                            sources=["Area/Ok.md", "Private/Diary.md"])
     assert llm.calls == []
+
+
+def test_req_09_the_untrusted_flag_reaches_the_wrapped_llm():
+    llm, vault_llm = client()
+    llm.queue("a", "b")
+    vault_llm.complete("fast", [{"role": "user", "content": "x"}], carries_vault_text=False, untrusted=True)
+    vault_llm.complete("fast", [{"role": "user", "content": "x"}], carries_vault_text=False)
+    assert [call["untrusted"] for call in llm.calls] == [True, False]

@@ -83,3 +83,32 @@ def test_a_reply_without_valid_json_is_an_llm_output_error():
 
     with pytest.raises(LLMOutputError, match="smart"):
         gateway(handler).complete("smart", [], json_schema={"type": "object"})
+
+
+def test_req_09_untrusted_content_is_marked_with_a_header_and_only_then():
+    handler = ok()
+    gateway(handler).complete("smart", [], untrusted=True)
+    assert handler.seen.headers["X-Untrusted-Content"] == "true"
+    gateway(handler).complete("smart", [])
+    assert "X-Untrusted-Content" not in handler.seen.headers
+
+
+def test_req_09_guardrail_flags_are_parsed_from_the_response_header():
+    def handler(request):
+        body = {"choices": [{"message": {"content": "x"}}], "usage": {}}
+        headers = {"X-Gateway-Provider": "google:gemma", "X-Guardrail-Flags": "injection, pii-email,,"}
+        return httpx.Response(200, json=body, headers=headers)
+
+    assert gateway(handler).complete("smart", [], untrusted=True).flags == ("injection", "pii-email")
+    assert gateway(ok()).complete("smart", []).flags == ()
+
+
+def test_req_61_a_blocked_injection_raises_untrusted_content_blocked():
+    from researchcore.ports import UntrustedContentBlocked
+
+    def handler(request):
+        error = {"message": "prompt injection detected", "code": "guardrail_blocked"}
+        return httpx.Response(400, json={"error": error})
+
+    with pytest.raises(UntrustedContentBlocked, match="injection"):
+        gateway(handler).complete("smart", [], untrusted=True)

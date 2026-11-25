@@ -202,9 +202,16 @@ class ScriptedLLM:
         *,
         json_schema: dict | None = None,
         max_tokens: int | None = None,
+        untrusted: bool = False,
     ) -> Completion:
         self.calls.append(
-            {"alias": alias, "messages": messages, "json_schema": json_schema, "max_tokens": max_tokens}
+            {
+                "alias": alias,
+                "messages": messages,
+                "json_schema": json_schema,
+                "max_tokens": max_tokens,
+                "untrusted": untrusted,
+            }
         )
         if not self._replies:
             raise AssertionError(f"ScriptedLLM has no reply queued for alias {alias!r}")

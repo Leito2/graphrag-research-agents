@@ -5,7 +5,7 @@ last resort in `X-Gateway-Degraded` (ADR-018). The mock is always treated as deg
 """
 import httpx
 
-from researchcore.ports import Completion, LLMOutputError
+from researchcore.ports import Completion, LLMOutputError, UntrustedContentBlocked
 
 _UNAVAILABLE = {402, 503, 504}          # budget exhausted, no provider left, total timeout
 
@@ -43,30 +43,35 @@ class GatewayLLM:
         self._client.close()
 
     def complete(self, alias: str, messages: list[dict], *, json_schema: dict | None = None,
-                 max_tokens: int | None = None) -> Completion:
+                 max_tokens: int | None = None, untrusted: bool = False) -> Completion:
         body: dict = {"model": alias, "messages": messages}
         if max_tokens is not None:
             body["max_tokens"] = max_tokens
         if json_schema is not None:
             body["response_format"] = {"type": "json_schema",
                                        "json_schema": {"name": "output", "schema": json_schema}}
+        headers = {"X-Untrusted-Content": "true"} if untrusted else {}
         try:
-            response = self._client.post("/chat/completions", json=body)
+            response = self._client.post("/chat/completions", json=body, headers=headers)
         except httpx.TransportError as error:
             raise GatewayUnavailable(f"llm-gateway unreachable at {self._url}: {error}") from error
         if response.status_code != 200:
             code, message = _error(response)
             if code == "invalid_structured_output":
                 raise InvalidStructuredOutput(f"alias {alias!r}: {message}")
+            if code == "guardrail_blocked":
+                raise UntrustedContentBlocked(f"alias {alias!r}: {message}")
             if response.status_code in _UNAVAILABLE:
                 raise GatewayUnavailable(f"llm-gateway could not answer alias {alias!r} ({code}): {message}")
             raise GatewayRequestError(response.status_code, code, message)
         payload = response.json()
         provider, _, model = response.headers.get("X-Gateway-Provider", "unknown:unknown").partition(":")
         usage = payload.get("usage") or {}
+        raw_flags = response.headers.get("X-Guardrail-Flags", "")
         return Completion(
             text=payload["choices"][0]["message"].get("content") or "",
             provider=provider, model=model,
             degraded=provider == "mock" or response.headers.get("X-Gateway-Degraded", "").lower() == "true",
             prompt_tokens=int(usage.get("prompt_tokens", 0)),
-            completion_tokens=int(usage.get("completion_tokens", 0)))
+            completion_tokens=int(usage.get("completion_tokens", 0)),
+            flags=tuple(flag.strip() for flag in raw_flags.split(",") if flag.strip()))

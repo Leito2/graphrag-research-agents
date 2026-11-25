@@ -44,7 +44,7 @@ class VaultAwareLLM:
 
     def complete(self, alias: str, messages: list[dict], *, carries_vault_text: bool,
                  sources: Iterable[str] = (), json_schema: dict | None = None,
-                 max_tokens: int | None = None) -> Completion:
+                 max_tokens: int | None = None, untrusted: bool = False) -> Completion:
         """`sources` are the note paths whose text is in `messages`."""
         redactions: dict[str, int] = {}
         if carries_vault_text:
@@ -52,7 +52,8 @@ class VaultAwareLLM:
                 raise ExcludedContent(f"refusing to send text from excluded notes: {', '.join(blocked)}")
             messages, redactions = _redact_messages(messages)
         routed = self._policy.alias_for(alias, carries_vault_text)
-        completion = self._llm.complete(routed, messages, json_schema=json_schema, max_tokens=max_tokens)
+        completion = self._llm.complete(routed, messages, json_schema=json_schema, max_tokens=max_tokens,
+                                        untrusted=untrusted)
         self.records.append(CallRecord(routed, completion.provider, completion.model, completion.degraded,
                                        completion.prompt_tokens, completion.completion_tokens, redactions))
         return completion

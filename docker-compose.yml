@@ -15,9 +15,9 @@ services:
     ports: ["7474:7474", "7687:7687"]
     mem_limit: 1400m
 
-  qdrant:
-    <<: *core
-    image: qdrant/qdrant:latest              # pin in M1
+  qdrant:                                    # not in the MVP (ADR-016): vectors live in Neo4j. Opt in with --profile qdrant
+    profiles: ["qdrant"]
+    image: qdrant/qdrant:latest              # pin when a milestone needs it again (M4 hybrid search)
     ports: ["6333:6333"]
     mem_limit: 400m
 

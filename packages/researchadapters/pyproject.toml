@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Adapters for the researchcore ports: the vault on disk, Neo4j, and later Qdrant, search and LLMs."
 requires-python = ">=3.12"
 dependencies = [
+    "fastembed>=0.9.1",
     "neo4j>=6.4.1",
     "researchcore",
 ]

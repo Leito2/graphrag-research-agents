@@ -41,7 +41,7 @@ python scripts/doctor.py      # or: make doctor
 uv sync --all-packages --dev  # or: make setup
 uv run pytest -q              # contracts, Leader, graph schema, Obsidian parser, harness
 cp .env.example .env          # set VAULT_PATH to the folder that holds all your notes
-make up                       # Neo4j, Qdrant, Postgres, Redis, SearXNG, llm-gateway
+make up                       # Neo4j, Postgres, Redis, SearXNG, llm-gateway
 ```
 
 ## Part VII — Reflection (what changed from the original system, why not Tavily, limitations)

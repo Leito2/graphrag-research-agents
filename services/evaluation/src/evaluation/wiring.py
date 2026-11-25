@@ -5,8 +5,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from evaluation.settings import EvalSettings
+from researchadapters.fs_sets import FsSets
 from researchadapters.fs_snapshot import FsSnapshotter
 from researchcore.indexing import Indexer
+from researchcore.llm import VaultAwareLLM
 from researchcore.ports import VaultReader
 
 
@@ -17,6 +19,9 @@ class EvalRuntime:
     snapshotter: FsSnapshotter
     eval_indexer: Callable[[Path], Indexer]  # an Indexer over a folder, writing to neo4j-eval
     close: Callable[[], None]
+    sets: FsSets | None = None
+    vault_llm: Callable[[], VaultAwareLLM] | None = None  # consent routing + redaction over the gateway
+    coverage: Callable[[], Callable[[str], bool]] | None = None  # "does the eval index answer this?"
 
 
 def build_eval_runtime(settings: EvalSettings) -> EvalRuntime:
@@ -24,28 +29,57 @@ def build_eval_runtime(settings: EvalSettings) -> EvalRuntime:
     from researchadapters.caching_embedder import CachingEmbedder
     from researchadapters.e5_embedder import E5Embedder
     from researchadapters.fs_vault import FsVault
+    from researchadapters.gateway_llm import GatewayLLM
     from researchadapters.neo4j_graph import Neo4jGraphStore
     from researchadapters.neo4j_vectors import Neo4jVectorStore
+    from researchcore.llm import CloudPolicy
 
     v = settings.vault
+    eval_dir = settings.repo_root / "eval"
     snapshotter = FsSnapshotter(
-        settings.eval_home,
-        manifests_dir=settings.repo_root / "eval" / "snapshot",
-        forbidden=[settings.repo_root, v.vault_path],
+        settings.eval_home, manifests_dir=eval_dir / "snapshot", forbidden=[settings.repo_root, v.vault_path]
     )
-    opened = []
+    opened: list = []
+    embedder = CachingEmbedder(
+        E5Embedder(v.embedding_model), settings.eval_home / "embeddings", model=v.embedding_model
+    )
 
-    def eval_indexer(folder: Path) -> Indexer:
+    def eval_stores() -> tuple[Neo4jGraphStore, Neo4jVectorStore]:
         graph = Neo4jGraphStore(settings.eval_neo4j_uri, v.neo4j_user, v.neo4j_password)
         vectors = Neo4jVectorStore(settings.eval_neo4j_uri, v.neo4j_user, v.neo4j_password)
         opened.extend([graph, vectors])
-        embedder = CachingEmbedder(
-            E5Embedder(v.embedding_model), settings.eval_home / "embeddings", model=v.embedding_model
-        )
+        return graph, vectors
+
+    def eval_indexer(folder: Path) -> Indexer:
+        graph, vectors = eval_stores()
         return Indexer(FsVault(folder), graph, vectors, embedder, SystemClock(), v.policy())
 
-    def close() -> None:
-        for store in opened:
-            store.close()
+    def vault_llm() -> VaultAwareLLM:
+        gateway = GatewayLLM(settings.gateway_url, settings.gateway_key)
+        opened.append(gateway)
+        policy = CloudPolicy(consent=settings.consent, local_alias=settings.local_alias)
+        return VaultAwareLLM(gateway, policy, is_excluded=lambda path: not v.policy().is_indexable(path))
 
-    return EvalRuntime(settings, FsVault(v.vault_path), snapshotter, eval_indexer, close)
+    def coverage() -> Callable[[str], bool]:
+        _, vectors = eval_stores()
+
+        def is_covered(question: str) -> bool:
+            hits = vectors.search(embedder.embed_query(question), 1)
+            return bool(hits) and hits[0].score >= settings.unanswerable_max_score
+
+        return is_covered
+
+    def close() -> None:
+        for resource in opened:
+            resource.close()
+
+    return EvalRuntime(
+        settings,
+        FsVault(v.vault_path),
+        snapshotter,
+        eval_indexer,
+        close,
+        sets=FsSets(settings.eval_home, eval_dir / "sets"),
+        vault_llm=vault_llm,
+        coverage=coverage,
+    )

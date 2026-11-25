@@ -24,6 +24,8 @@ class EvalSettings:
     judge_alias: str = "judge"
     generator_alias: str = "fast"
     local_alias: str | None = "smart_local"
+    answer_family: str = "gemma"  # family of the answering alias's first link (REQ-29)
+    unanswerable_max_score: float = 0.9  # an "absent" topic must score below this in the eval index
 
     @classmethod
     def from_env(cls, env: Mapping[str, str], repo_root: Path) -> "EvalSettings":
@@ -39,4 +41,6 @@ class EvalSettings:
             judge_alias=env.get("JUDGE_ALIAS", cls.judge_alias),
             generator_alias=env.get("GENERATOR_ALIAS", cls.generator_alias),
             local_alias=env.get("LOCAL_ALIAS", "smart_local") or None,
+            answer_family=env.get("ANSWER_FAMILY", cls.answer_family),
+            unanswerable_max_score=float(env.get("UNANSWERABLE_MAX_SCORE", cls.unanswerable_max_score)),
         )

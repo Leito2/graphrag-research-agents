@@ -4,9 +4,18 @@ import pytest
 
 from evaluation.__main__ import main
 from evaluation.wiring import EvalRuntime
+from researchadapters.fs_sets import FsSets
 from researchadapters.fs_snapshot import FsSnapshotter
 from researchcore.indexing import Indexer
-from researchcore.testing import FakeClock, FakeEmbedder, FakeGraphStore, FakeVault, FakeVectorStore
+from researchcore.llm import CloudPolicy, VaultAwareLLM
+from researchcore.testing import (
+    FakeClock,
+    FakeEmbedder,
+    FakeGraphStore,
+    FakeVault,
+    FakeVectorStore,
+    ScriptedLLM,
+)
 from researchcore.vault import IndexPolicy
 
 
@@ -34,7 +43,18 @@ def setup(tmp_path):
                 FsVault(folder), graph, FakeVectorStore(), FakeEmbedder(), FakeClock(), IndexPolicy()
             )
 
-        return EvalRuntime(settings, FakeVault(files), snap, eval_indexer, close=lambda: None)
+        llm = ScriptedLLM(provider="groq", model="openai/gpt-oss-20b")
+        llm.queue(*[json.dumps({"question": f"Q{i}?", "answer": f"A{i}."}) for i in range(200)])
+        return EvalRuntime(
+            settings,
+            FakeVault(files),
+            snap,
+            eval_indexer,
+            close=lambda: None,
+            sets=FsSets(settings.eval_home, repo / "eval" / "sets"),
+            vault_llm=lambda: VaultAwareLLM(llm, CloudPolicy(consent=True)),
+            coverage=lambda: lambda question: False,
+        )
 
     env = {"VAULT_PATH": str(vault_dir), "VAULT_EXCLUDE": "Private", "EVAL_HOME": str(tmp_path / "home")}
     return build, env, repo, tmp_path / "home", graph
@@ -80,3 +100,28 @@ def test_the_gateway_key_never_shows_in_settings(tmp_path):
         "fast",
         "smart_local",
     )
+
+
+def test_req_30_31_generate_review_and_apply_verdicts(setup, capsys):
+    _, _, repo, home, _ = setup
+    _, out = run(setup, ["snapshot", "--date", "20261125"], capsys)
+    snapshot_id = out.split()[1].rstrip(":")
+    run(setup, ["hidden-links", "--snapshot", snapshot_id], capsys)
+    code, out = run(
+        setup, ["generate", "--snapshot", snapshot_id, "--version", "v0", "--total", "20"], capsys
+    )
+    assert code == 0 and "20 questions" in out
+    code, out = run(setup, ["review", "--version", "v0"], capsys)
+    review = home / "sets" / "v0" / "review.jsonl"
+    assert code == 0 and review.exists() and "review 5 questions" in out  # 10% of 20, but one per type
+    rows = [json.loads(line) for line in review.read_text(encoding="utf-8").splitlines()]
+    with pytest.raises(Exception, match="5 of 5 sampled questions have no review"):
+        run(setup, ["review", "--version", "v0"], capsys)  # REQ-30: no metrics before review
+    for row in rows:
+        row["verdict"] = "ok"
+    rows[1]["verdict"] = "wrong"
+    review.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    code, out = run(setup, ["review", "--version", "v0"], capsys)
+    meta = json.loads((repo / "eval" / "sets" / "v0.meta.json").read_text(encoding="utf-8"))
+    assert code == 0 and meta["kept"] == 19 and meta["reviewed"] == 5  # REQ-31: the wrong one is dropped
+    assert not any("Q1?" in p.read_text(encoding="utf-8") for p in (repo / "eval").rglob("*.json"))  # REQ-27

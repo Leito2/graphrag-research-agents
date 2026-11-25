@@ -1,0 +1,74 @@
+import json
+
+import httpx
+import pytest
+
+from researchadapters.gateway_llm import GatewayLLM, GatewayRequestError, GatewayUnavailable
+
+
+def gateway(handler):
+    return GatewayLLM("http://gw.test/v1", "gw_agents-p4_secret", transport=httpx.MockTransport(handler))
+
+
+def ok(content="hello", provider="google:gemma-4-31b-it", degraded="false", usage=(12, 3)):
+    def handler(request: httpx.Request) -> httpx.Response:
+        handler.seen = request
+        body = {"choices": [{"message": {"role": "assistant", "content": content}}],
+                "usage": {"prompt_tokens": usage[0], "completion_tokens": usage[1]}}
+        return httpx.Response(200, json=body, headers={"X-Gateway-Provider": provider,
+                                                       "X-Gateway-Degraded": degraded})
+    return handler
+
+
+def test_a_completion_reports_text_provider_model_and_tokens():
+    handler = ok()
+    completion = gateway(handler).complete("smart", [{"role": "user", "content": "hi"}], max_tokens=50)
+    assert (completion.text, completion.provider, completion.model) == ("hello", "google", "gemma-4-31b-it")
+    assert (completion.prompt_tokens, completion.completion_tokens, completion.degraded) == (12, 3, False)
+    sent = json.loads(handler.seen.content)
+    assert sent == {"model": "smart", "messages": [{"role": "user", "content": "hi"}], "max_tokens": 50}
+    assert handler.seen.headers["Authorization"] == "Bearer gw_agents-p4_secret"
+    assert str(handler.seen.url) == "http://gw.test/v1/chat/completions"
+
+
+def test_json_schema_is_sent_as_response_format():
+    handler = ok(content='{"a": 1}')
+    gateway(handler).complete("fast", [{"role": "user", "content": "x"}], json_schema={"type": "object"})
+    sent = json.loads(handler.seen.content)
+    assert sent["response_format"] == {"type": "json_schema",
+                                       "json_schema": {"name": "output", "schema": {"type": "object"}}}
+
+
+def test_degraded_comes_from_the_header_and_the_mock_is_always_degraded():
+    assert gateway(ok(degraded="true", provider="ollama:gemma3:1b")).complete("smart", []).degraded
+    assert gateway(ok(degraded="false", provider="mock:mock-judge")).complete("judge", []).degraded
+    assert gateway(ok(provider="ollama:qwen3:1.7b")).complete("smart", []).model == "qwen3:1.7b"
+
+
+@pytest.mark.parametrize("status,code", [(503, "all_providers_unavailable"), (504, "upstream_timeout"),
+                                         (402, "budget_exceeded")])
+def test_req_07_gateway_without_provider_raises_gateway_unavailable(status, code):
+    def handler(request):
+        return httpx.Response(status, json={"error": {"message": "nothing left", "code": code}})
+
+    with pytest.raises(GatewayUnavailable, match=f"llm-gateway.*{code}"):
+        gateway(handler).complete("smart", [])
+
+
+def test_req_07_an_unreachable_gateway_is_unavailable_too():
+    def handler(request):
+        raise httpx.ConnectError("connection refused")
+
+    with pytest.raises(GatewayUnavailable, match="llm-gateway"):
+        gateway(handler).complete("smart", [])
+
+
+def test_other_errors_keep_their_status_and_code_and_never_leak_the_key():
+    def handler(request):
+        error = {"message": "alias not allowed", "code": "alias_forbidden"}
+        return httpx.Response(403, json={"error": error})
+
+    with pytest.raises(GatewayRequestError) as info:
+        gateway(handler).complete("vision", [])
+    assert info.value.status == 403 and info.value.code == "alias_forbidden"
+    assert "secret" not in str(info.value)

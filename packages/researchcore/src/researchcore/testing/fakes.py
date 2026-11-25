@@ -4,6 +4,7 @@ import math
 from dataclasses import replace
 
 from researchcore.indexing.model import EmbeddedChunk, Gap, Hit, NoteGraph, ResolvedLink
+from researchcore.ports import Completion
 from researchcore.vault.resolver import note_key
 
 
@@ -146,3 +147,28 @@ class FakeClock:
 
     def advance(self, seconds: float) -> None:
         self._now += seconds
+
+
+class ScriptedLLM:
+    """Returns queued completions in order (a str becomes a non-degraded answer) and records every call."""
+
+    def __init__(self, *replies: str | Completion, provider: str = "google", model: str = "gemma-4-31b-it"):
+        self._replies = list(replies)
+        self._provider, self._model = provider, model
+        self.calls: list[dict] = []
+
+    def queue(self, *replies: str | Completion) -> None:
+        self._replies.extend(replies)
+
+    def complete(self, alias: str, messages: list[dict], *, json_schema: dict | None = None,
+                 max_tokens: int | None = None) -> Completion:
+        self.calls.append({"alias": alias, "messages": messages, "json_schema": json_schema,
+                           "max_tokens": max_tokens})
+        if not self._replies:
+            raise AssertionError(f"ScriptedLLM has no reply queued for alias {alias!r}")
+        reply = self._replies.pop(0)
+        if isinstance(reply, Completion):
+            return reply
+        return Completion(text=reply, provider=self._provider, model=self._model, degraded=False,
+                          prompt_tokens=sum(len(str(m.get("content", "")).split()) for m in messages),
+                          completion_tokens=len(reply.split()))

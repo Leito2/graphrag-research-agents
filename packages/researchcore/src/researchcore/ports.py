@@ -3,6 +3,7 @@
 A port is added by the milestone that first needs it, not speculatively: GraphStore, VectorStore, Embedder and
 Clock (M1), LLM (M2), NoteWriter (M5), WebSearch and ScholarSearch (M6), Sandbox (M7).
 """
+from dataclasses import dataclass
 from typing import Protocol
 
 from researchcore.indexing.model import EmbeddedChunk, Gap, Hit, NoteGraph, ResolvedLink
@@ -84,6 +85,24 @@ class Embedder(Protocol):
     def embed_passages(self, texts: list[str]) -> list[list[float]]: ...
 
     def embed_query(self, text: str) -> list[float]: ...
+
+
+@dataclass(frozen=True)
+class Completion:
+    """One answer from the LLM gateway, with who really produced it (REQ-22)."""
+    text: str
+    provider: str                       # "google", "groq", "ollama", "mock"...
+    model: str
+    degraded: bool                      # a low-quality last resort answered: the mock or a degraded link
+    prompt_tokens: int
+    completion_tokens: int
+
+
+class LLM(Protocol):
+    """Every language-model call goes through the llm-gateway (ADR-008), by alias, never by model."""
+
+    def complete(self, alias: str, messages: list[dict], *, json_schema: dict | None = None,
+                 max_tokens: int | None = None) -> Completion: ...
 
 
 class Clock(Protocol):

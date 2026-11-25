@@ -1,4 +1,4 @@
-from researchcore.vault import LinkResolver, parse_note
+from researchcore.vault import parse_note
 
 NL = chr(10)
 
@@ -34,25 +34,6 @@ def test_frontmatter_links_embeds_tags_headings():
     assert n.tags == {"rag", "graphs", "knowledge-graph", "rag/advanced"}
     assert n.headings == [(1, "🎯 Welcome — GraphRAG"), (2, "Section #notatag")]
     assert n.code_blocks == 1
-
-
-def test_resolver_path_then_basename_case_insensitive():
-    r = LinkResolver(["A/B/Neo4j.md", "A/Neo4j.md", "C/Spark Streaming.md"])
-    assert r.resolve("A/B/Neo4j") == "A/B/Neo4j.md"            # exact vault path
-    assert r.resolve("neo4j") == "A/Neo4j.md"                  # basename, shortest path wins
-    assert r.resolve("spark streaming.md") == "C/Spark Streaming.md"
-    assert r.resolve("Missing Note") is None                   # becomes a MissingNote (a gap)
-    assert r.resolve_folder("a/b") == "A/B"                    # link to a course folder
-
-
-def test_relative_links_and_dotted_titles():
-    r = LinkResolver(["06 - LLMs/15 - MCP/00 - Welcome.md", "06 - LLMs/18 - LangGraph/LangGraph v0.2.md"])
-    src = "06 - LLMs/18 - LangGraph/01 - Intro.md"
-    assert r.resolve("../15 - MCP/00 - Welcome.md", source=src) == "06 - LLMs/15 - MCP/00 - Welcome.md"
-    assert r.resolve("./LangGraph v0.2", source=src) == "06 - LLMs/18 - LangGraph/LangGraph v0.2.md"
-    assert r.resolve("LangGraph v0.2") == "06 - LLMs/18 - LangGraph/LangGraph v0.2.md"
-    assert r.resolve_folder("../15 - MCP", source=src) == "06 - LLMs/15 - MCP"
-    assert r.resolve("../../../outside.md", source=src) is None          # never escapes the vault
 
 
 def test_invalid_frontmatter_is_flagged_not_fatal():

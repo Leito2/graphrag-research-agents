@@ -27,6 +27,7 @@ def web(pages: dict[str, httpx.Response | Exception], **options):
             raise answer
         return answer
 
+    options.setdefault("resolve", lambda host: ["93.184.216.34"])  # a public address
     fetcher = HttpPageFetcher(transport=httpx.MockTransport(handler), **options)
     fetcher.seen = seen
     return fetcher
@@ -118,3 +119,37 @@ def test_req_62_a_content_type_other_than_html_or_text_is_not_extractable():
 def test_req_62_a_page_without_readable_text_is_not_extractable(body):
     with pytest.raises(NotExtractable, match="no extractable text"):
         web({"https://a.test/x": html(body)}).fetch("https://a.test/x")
+
+
+@pytest.mark.parametrize(
+    "url", ["http://localhost:7474/", "http://127.0.0.1:8080/v1/models", "http://[::1]/", "http://10.0.0.5/x"]
+)
+def test_req_09_local_and_private_addresses_are_never_fetched(url):
+    fetcher = web({url: html()}, resolve=lambda host: [host.strip("[]") if host[0].isdigit() or ":" in host
+                                                        else "127.0.0.1"])
+    with pytest.raises(NotExtractable, match="private address"):
+        fetcher.fetch(url)
+    assert fetcher.seen == []
+
+
+def test_req_09_a_redirect_to_a_private_address_is_not_followed():
+    redirect = httpx.Response(302, headers={"location": "http://internal.test/admin"})
+    ips = {"a.test": ["93.184.216.34"], "internal.test": ["192.168.1.10"]}
+    pages = {"https://a.test/x": redirect, "http://internal.test/admin": html()}
+    fetcher = web(pages, resolve=ips.__getitem__)
+    with pytest.raises(NotExtractable, match="private address"):
+        fetcher.fetch("https://a.test/x")
+    assert "internal.test" not in [r.url.host for r in fetcher.seen]
+
+
+def test_req_09_a_host_that_does_not_resolve_is_unreachable():
+    def fail(host):
+        raise OSError("no such host")
+
+    with pytest.raises(NotExtractable, match="unreachable"):
+        web({}, resolve=fail).fetch("https://nowhere.test/")
+
+
+def test_local_addresses_can_be_allowed_for_a_local_test_server():
+    page = web({"http://127.0.0.1:9/x": html()}, resolve=lambda h: ["127.0.0.1"], allow_private=True)
+    assert page.fetch("http://127.0.0.1:9/x").title == "Graph databases explained"

@@ -155,6 +155,8 @@ pass it returns `status: analyzed` instead of `researching` (a `mode` check insi
   - only `text/html` and `text/plain`; `trafilatura.extract` gives the text and `trafilatura.extract_metadata` the
     title; no text gives `NotExtractable("no extractable text")`, which covers pages that need JavaScript;
   - redirects followed (at most 5).
+  - never a loopback, private, link-local or reserved address, checked on every request and redirect
+    (SSRF: search results are untrusted). `allow_private=True` only for the local test server of T9.
 - Fakes: `FakeWebSearch` (scripted results or failures, records queries) and `FakePageFetcher` (pages by URL,
   failures by URL). `ScriptedLLM` records `untrusted` and returns completions with flags.
 

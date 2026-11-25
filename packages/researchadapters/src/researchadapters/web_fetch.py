@@ -1,8 +1,12 @@
 """PageFetcher over httpx and trafilatura (ADR-032, ADR-033): text/html and text/plain only, robots.txt kept.
 
 A page that cannot be fetched or read raises `NotExtractable` with a short reason. The adapter does not cut
-the text.
+the text. Search results are untrusted, so a URL or redirect to a loopback, private, link-local or reserved
+address is refused: it could read the local Neo4j, the gateway or the LAN (SSRF).
 """
+import ipaddress
+import socket
+from collections.abc import Callable
 from urllib.parse import urlsplit
 from urllib.robotparser import RobotFileParser
 
@@ -14,14 +18,28 @@ from researchcore.ports import NotExtractable, Page
 
 class HttpPageFetcher:
     def __init__(self, timeout: float = 10.0, transport: httpx.BaseTransport | None = None,
-                 user_agent: str = "graphrag-research-agents/0.1"):
-        self._user_agent = user_agent
+                 user_agent: str = "graphrag-research-agents/0.1",
+                 resolve: Callable[[str], list[str]] | None = None, allow_private: bool = False):
+        """`allow_private` is for a local test server only; `resolve` maps a host to its IP addresses."""
+        self._user_agent, self._resolve, self._allow_private = user_agent, resolve or _resolve, allow_private
         self._client = httpx.Client(timeout=timeout, transport=transport, follow_redirects=True,
-                                    max_redirects=5, headers={"User-Agent": user_agent})
+                                    max_redirects=5, headers={"User-Agent": user_agent},
+                                    event_hooks={"request": [self._check_address]})
         self._robots: dict[str, RobotFileParser] = {}
 
     def close(self) -> None:
         self._client.close()
+
+    def _check_address(self, request: httpx.Request) -> None:
+        """Runs before every request, redirects and robots.txt included."""
+        if self._allow_private:
+            return
+        try:
+            addresses = self._resolve(request.url.host)
+        except OSError as error:
+            raise NotExtractable("unreachable") from error
+        if not addresses or any(not ipaddress.ip_address(a.split("%")[0]).is_global for a in addresses):
+            raise NotExtractable("private address")
 
     def _allowed(self, url: str) -> bool:
         parts = urlsplit(url)
@@ -64,3 +82,7 @@ class HttpPageFetcher:
         if not text or not text.strip():
             raise NotExtractable("no extractable text")
         return Page(url=str(response.url), title=title, text=text)
+
+
+def _resolve(host: str) -> list[str]:
+    return [info[4][0] for info in socket.getaddrinfo(host, None)]

@@ -20,7 +20,8 @@ BUDGET_SECONDS = 10.0
 
 def test_req_02_saved_note_retrievable_within_10s(tmp_path, neo4j_conn, capsys):
     (tmp_path / "Area").mkdir()
-    (tmp_path / "Area" / "Existing.md").write_text("# Existing\nA note that was already indexed.", encoding="utf-8")
+    existing = tmp_path / "Area" / "Existing.md"
+    existing.write_text("# Existing\nA note that was already indexed.", encoding="utf-8")
     graph, vectors, embedder = Neo4jGraphStore(*neo4j_conn), Neo4jVectorStore(*neo4j_conn), E5Embedder()
     indexer = Indexer(FsVault(tmp_path), graph, vectors, embedder, SystemClock(), IndexPolicy())
     indexer.full_index()
@@ -51,6 +52,10 @@ def test_req_02_saved_note_retrievable_within_10s(tmp_path, neo4j_conn, capsys):
         with capsys.disabled():
             print(f"\nsaved note retrievable after {elapsed:.2f}s (budget {BUDGET_SECONDS:.0f}s)")
         assert elapsed < BUDGET_SECONDS
+        for _ in range(50):                      # vectors are written first (ADR-014); the report comes after
+            if committed:
+                break
+            time.sleep(0.1)
         assert committed and committed[0].path == "Area/Fresh.md" and committed[0].seconds < BUDGET_SECONDS
     finally:
         stop.set()

@@ -53,3 +53,28 @@ def test_real_model_embeds_multilingual_text_within_the_memory_budget(capsys):
     with capsys.disabled():
         print(f"\ne5-small fp32 process RSS after embedding: {rss:.0f} MiB")
     assert rss < 2500
+
+
+def test_two_embedders_in_one_process_register_the_custom_model_only_once(monkeypatch):
+    import fastembed
+
+    registered: list[str] = []
+
+    class FakeTextEmbedding:
+        @classmethod
+        def add_custom_model(cls, model, **kwargs):
+            if model in registered:                    # what the real fastembed does
+                raise ValueError(f"Model {model} is already registered in TextEmbedding")
+            registered.append(model)
+
+        def __init__(self, model_name, cache_dir=None):
+            self.model_name = model_name
+
+        def embed(self, texts, batch_size=32):
+            return iter(np.zeros((len(texts), 3)))
+
+    monkeypatch.setattr(fastembed, "TextEmbedding", FakeTextEmbedding)
+    monkeypatch.setattr("researchadapters.e5_embedder._REGISTERED", set())
+    E5Embedder(model_name="unit-test-model").embed_query("one")
+    E5Embedder(model_name="unit-test-model").embed_query("two")
+    assert registered == ["unit-test-model"]

@@ -8,6 +8,7 @@ from pathlib import Path
 
 DEFAULT_MODEL = "intfloat/multilingual-e5-small"
 _DIM = 384
+_REGISTERED: set[str] = set()          # fastembed refuses to register the same custom model twice
 
 
 def _default_cache() -> str:
@@ -29,9 +30,11 @@ class E5Embedder:
 
             # fastembed ships only the large e5 variant (2.24 GB), so the small one is registered by hand
             # from its official ONNX export, with mean pooling and normalization like the original model.
-            TextEmbedding.add_custom_model(
-                model=self._name, pooling=PoolingType.MEAN, normalization=True,
-                sources=ModelSource(hf=self._name), dim=_DIM, model_file="onnx/model.onnx")
+            if self._name not in _REGISTERED:
+                TextEmbedding.add_custom_model(
+                    model=self._name, pooling=PoolingType.MEAN, normalization=True,
+                    sources=ModelSource(hf=self._name), dim=_DIM, model_file="onnx/model.onnx")
+                _REGISTERED.add(self._name)
             self._model = TextEmbedding(model_name=self._name, cache_dir=self._cache_dir)
         return self._model
 

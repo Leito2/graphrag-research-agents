@@ -234,7 +234,7 @@ Hallazgos que ajustaron el diseño: (1) muchos enlaces son **relativos** (`../Cu
 |---|---|---|
 | **Local** | Semillas (vector o entidad enlazada) → expansión de k saltos por `LINKS_TO` y `MENTIONS` | "¿Cómo se conecta X con Y en mis notas?" |
 | **Global** | Map-reduce sobre resúmenes de comunidades | "¿Cuáles son mis temas centrales y débiles?" |
-| **Híbrida** | Vector (Qdrant) + grafo + BM25, fusión RRF | Preguntas mixtas |
+| **Híbrida** | Vector + grafo + BM25, fusión RRF | Preguntas mixtas |
 | **Cypher parametrizado** | Backlinks, caminos más cortos entre notas, notas huérfanas, enlaces no resueltos, notas centrales (PageRank), prerrequisitos | Herramientas frecuentes del dominio |
 | **Text2Cypher** | Validado, solo lectura, `LIMIT`, timeout | Preguntas abiertas sobre la estructura |
 
@@ -242,7 +242,7 @@ Hallazgos que ajustaron el diseño: (1) muchos enlaces son **relativos** (`../Cu
 **Microsoft GraphRAG** y **LightRAG** indexan un área del vault (p. ej., `06 - Large Language Models`) para comparar calidad y costo de construcción contra el pipeline propio, que aprovecha los wikilinks en vez de extraerlo todo con un LLM.
 
 ### 4.5 Embeddings y vector stores
-El vault mezcla inglés (cursos nuevos) y español (cursos anteriores): e5 multilingüe en ONNX por defecto y `bge-small-en-v1.5` (heredado) como comparación. Qdrant (primario) y ChromaDB (tests y modo sin Docker) tras el protocolo `VectorStore` heredado.
+El vault mezcla inglés (cursos nuevos) y español (cursos anteriores): e5 multilingüe en ONNX por defecto y `bge-small-en-v1.5` (heredado) como comparación. En el MVP los vectores viven en el índice vectorial de Neo4j (ADR-016); Qdrant (primario a partir de M4) y ChromaDB (tests y modo sin Docker) entran después tras el protocolo `VectorStore` heredado, sin tocar el núcleo.
 
 ---
 
@@ -346,12 +346,12 @@ ADR-9: consentimiento explícito para enviar fragmentos del vault a un free tier
 ---
 
 ## 9. Harness de evaluación con verdad conocida
-La evaluación corre sobre una **copia congelada** del vault (snapshot), nunca sobre el vault en vivo.
+La evaluación corre sobre una **copia congelada** del vault (snapshot), nunca sobre el vault en vivo. El snapshot y los sets **viven fuera del repo** (el repo es público): en el repo solo quedan `eval/snapshot/manifest.json` (rutas y `content_hash`, para verificar que siempre se evalúa la misma copia), las métricas y `gates.yaml`.
 
 | Set | Cómo se construye | Qué mide |
 |---|---|---|
 | **Enlaces ocultos** | Se quita el 10% de los wikilinks de la copia | Recall@10 de recuperar la nota enlazada (predicción de enlaces) |
-| **Preguntas con fuente conocida** (~300) | Generadas desde notas y pares de notas enlazadas (1, 2 y 3 saltos), por área e idioma; revisión manual de una muestra | Exactitud y precisión de citas, por tipo |
+| **Preguntas con fuente conocida** (~300) | Generadas desde notas y pares de notas enlazadas, por área e idioma, con un modelo **distinto** del que responde. Mezcla: 30% 1 salto, 30% 2–3 saltos, 15% comparación, 10% global, 15% sin respuesta. Cada pregunta guarda tipo, notas fuente y respuesta esperada. Revisión manual estratificada del 10% (~30, unas 6 por tipo) con la tasa de preguntas malas reportada | Exactitud y precisión de citas, por tipo |
 | **Globales** | Preguntas sobre temas, áreas y cobertura | Calidad juzgada contra un resumen de referencia escrito a mano |
 | **Obsolescencia** | Hechos viejos **plantados** en la copia (versiones, fechas, proyectos archivados) + casos reales conocidos (TorchServe, Bytewax) | P/R de detección |
 | **Contradicciones** | Afirmaciones opuestas plantadas en pares de notas | P/R `note_vs_note` |
@@ -359,7 +359,8 @@ La evaluación corre sobre una **copia congelada** del vault (snapshot), nunca s
 | **Búsqueda externa** | Consultas técnicas con relevancia juzgada | nDCG@5: SearXNG solo vs stack completo vs Exa (opcional) |
 | **Snippets** | Muestra de bloques de código del vault | % ejecutables, % rotos por cambios de API |
 
-**Configuraciones comparadas:** (B0) RAG vectorial de un agente (el original del CV), (B1) multiagente vectorial, (B2) GraphRAG local, (B3) global, (B4) híbrido, (B5) B4 + web, académico, visión y código; más Microsoft GraphRAG y LightRAG en un área.
+**Configuraciones comparadas:** (B0) RAG vectorial de un agente: `retrieval_mode=vector` sobre el mismo índice, chunks, embeddings, prompt y modelo que el resto, así la única variable es el grafo (el código original del CV queda como referencia histórica, sin comparación directa), (B1) multiagente vectorial, (B2) GraphRAG local, (B3) global, (B4) híbrido, (B5) B4 + web, académico, visión y código; más Microsoft GraphRAG y LightRAG en un área.
+**Metas:** por tipo de pregunta y expresadas como «B0 + X pp» (puntos porcentuales), fijadas **después** de medir B0; Recall@10 de enlaces ocultos se reporta sin meta.
 **Herramientas:** `judgekit` (P2) con panel de jueces, Langfuse (datasets, experiments, scores), MLflow saneado. Compuertas en la CI con `mock`: parser (wikilinks, tags, frontmatter), herramientas Cypher, contratos MCP, forma de la nota (citas, frontmatter válido) y que el Writer nunca escriba fuera de su carpeta.
 
 ---
@@ -375,6 +376,7 @@ init → proposal → spec (EARS) → [COMPUERTA HUMANA] → design → [COMPUER
 
 ## 11. Observabilidad, recursos y ejecución
 **Observabilidad:** Langfuse (una traza por investigación, spans por nodo y herramienta, scores de `judgekit`), MLflow (evaluaciones, saneado), Prometheus (investigaciones activas, duración por nodo, iteraciones, llamadas por herramienta, errores MCP, frescura del índice), trazas OTel propagadas a P0.
+**En el MVP:** MLflow saneado (sin texto del vault: los campos `content_`, `text_` y `doc_` se reemplazan por su SHA-256) para evaluaciones y un span JSON con forma OTel por nodo. Langfuse entra cuando haya RAM para self-hosting; Langfuse Cloud no, porque las trazas llevarían fragmentos del vault.
 
 | Servicio | RAM aprox. | Perfil |
 |---|---|---|
@@ -405,7 +407,7 @@ graphrag-research-agents/
 │   ├── agents/                 # grafo de LangGraph, roles, modos, Writer
 │   ├── mcp/ (vault, graph, web, scholar, code)
 │   └── api/                    # FastAPI + SSE + UI
-├── sandbox/ · infra/ (neo4j/, searxng/) · eval/ (snapshot/, sets/, gates.yaml)
+├── sandbox/ · infra/ (neo4j/, searxng/) · eval/ (snapshot/manifest.json, gates.yaml; snapshot y sets fuera del repo)
 ├── tests/ (unit/, contract/, integration/) — cada requisito EARS con su test
 └── docs/ (adr/, results/, images/)
 ```
@@ -419,7 +421,7 @@ graphrag-research-agents/
 | Hito | Objetivo | Criterios de aceptación | Tamaño |
 |---|---|---|---|
 | **M0 · Bootstrap** ✅ | Repo, harness, contratos, Leader, esquema, **parser de Obsidian**, Compose (Neo4j, Qdrant, SearXNG…), CI | `make doctor` pasa; CI en verde; el parser maneja wikilinks con ruta, alias, encabezado, embeds y tags | S |
-| **M1 · Indexación del vault** | Parser completo, chunking, embeddings, capa estructural en Neo4j, watcher incremental, snapshot de evaluación + sets v0 | Vault completo indexado; frescura medida; enlaces no resueltos y huérfanas listados | M |
+| **M1 · Indexación del vault** | Parser completo, chunking, embeddings, capa estructural en Neo4j, watcher incremental (snapshot de evaluación y sets v0 pasan a GRA-002) | Vault completo indexado; frescura medida; enlaces no resueltos y huérfanas listados | M |
 | **M2 · Baseline B0** | RAG vectorial de un agente (el original) vía P0 + harness de evaluación | Tabla B0; `judgekit` integrado | M |
 | **M3 · GraphRAG** | Herramientas Cypher, Leiden + resúmenes, búsquedas local y global, `gap-map` | B2 y B3 medidos; recall de enlaces ocultos | L |
 | **M4 · Capa conceptual y temporal** | GLiNER + `extract`, resolución de entidades, Graphiti, híbrida RRF | B4 medido; precisión de extracción en muestra etiquetada | L |
@@ -430,7 +432,17 @@ graphrag-research-agents/
 | **M9 · Pulido y publicación** | README completo, `review.md` 100% EARS, `v1.0`, guía "úsalo con tu propio vault" | Una persona ajena lo corre con su vault | M |
 | M10 · `⏳ 16GB` | Langfuse self-hosted, Microsoft GraphRAG sobre todo el vault | Resultados `v1.1` | M |
 
-**MVP para el CV:** M0 → M5 + M6 parcial (obsolescencia con PyPI/GitHub) + M8 parcial (B0 vs B4/B5).
+**MVP (decidido el 2026-11-24; reemplaza al anterior «M0 → M5 + M6 parcial + M8 parcial»):**
+- **Índice:** M1 con el índice vectorial de Neo4j (ADR-016), e5 multilingüe y la capa estructural.
+- **Recuperación:** B0 (`vector`), B2 (local: `LINKS_TO` + backlinks, 1 salto, tope de vecinos y rerank; tags como variante medida) y B3 (global: Leiden sobre notas + `LINKS_TO`, sin carpetas de curso ni `MissingNote`; resúmenes cacheados por hash y recalculados en batch). Solo herramientas Cypher parametrizadas; Text2Cypher fuera.
+- **Modos:** `ask` (vault_analyst → fact_auditor ⟲ → synthesis → interrupt → writer, sin Planner ni Critic) y `deep-research` solo con web: el Vault Analyst arma «qué sabes + huecos», el Planner convierte los huecos en consultas, el Web Researcher usa SearXNG + Crawl4AI y la síntesis separa «Ya sabes», «Nuevo» y «Contradice tus notas». ADR-6 (Prompt Guard, evidencia `untrusted`) es obligatorio desde el MVP.
+- **Fact-Auditor:** `content_hash` de cada cita + soporte con el alias `judge`; contradicciones en M4.
+- **Aprobación:** CLI sobre el `interrupt` y el checkpointer de Postgres; API y SSE después.
+- **MCP:** los agentes llaman a los puertos directamente; `services/mcp` expone las mismas herramientas al final del MVP.
+- **Privacidad:** consentimiento + exclusiones por carpeta y tag `private`; Presidio después del MVP.
+- **Evaluación:** §9 con B0 vs B2/B3, metas por tipo fijadas tras medir B0.
+- **Presentación:** README de portafolio (diagrama, tabla en pp, ADRs clave) + vault demo (~30–50 notas) + `make demo`; la demo se documenta con screenshots, sin demo en vivo. Idea futura: replay web de corridas grabadas.
+- **Después del MVP:** M4 (capa conceptual, Graphiti, híbrida), arXiv/OpenAlex, visión, código, Critic, Text2Cypher, Langfuse, Microsoft GraphRAG y LightRAG en un área chica (M8).
 **Orden de recorte:** baselines externos → Graphiti → visión → Text2Cypher (se conservan grafo, multiagente, auditoría, escritura y búsqueda propia).
 
 ---

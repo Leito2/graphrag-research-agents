@@ -48,8 +48,12 @@ The fakes extend `FakeGraphStore` and `FakeVectorStore`. Both ports get contract
    - If a seed has more neighbors than the cap, the ones with the fewest incoming links come first, so hubs
      (index and overview notes) do not crowd out specific notes.
    - With `via_tags` (REQ-41, mode `local+tags`), notes that share a tag fill the rest of the same cap.
-3. The candidates are the seed chunks plus `chunks(neighbors)`. They are re-ranked by the cosine between the query
-   vector (embedded once) and each stored chunk vector (spec gate decision 1). The top k become the Evidence.
+3. The seed notes' chunks and `chunks(neighbors)` are ranked separately, by the cosine between the query vector
+   (embedded once) and each stored chunk vector (spec gate decision 1).
+   - The Evidence takes the best `k - m` seed chunks and the best `m` neighbor chunks, with `m = k / 2` by
+     default (`neighbor_share`).
+   - Unused neighbor slots go back to the seeds.
+   - REQ-39 amendment of 2026-11-25: one shared ranking would return exactly B0's chunks.
 4. The extra cost is one Cypher query for the neighbors, one for their chunks, and in-memory cosine. No LLM call.
 
 ## 4. Communities and summaries (REQ-42, REQ-43, ADR-023)

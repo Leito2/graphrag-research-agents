@@ -8,8 +8,13 @@ REQ-36 (evaluation report and validity). Each requirement maps to a test `test_r
 
 ### REQ-39 Event-driven
 WHEN a question is answered in the `local` mode THEN the System SHALL take the top-k chunks by vector similarity,
-add the chunks of the notes those chunks' notes link to and are linked from (one hop), rank all candidates against
-the question, and use the best k as evidence.
+add the chunks of the notes those chunks' notes link to and are linked from (one hop), and use as evidence the
+best chunks of the seeds and the best chunks of the neighbors, each ranked against the question, with a configured
+share of the k slots reserved for neighbor chunks.
+
+*Amended 2026-11-25 during apply, approved by the supervisor.* The original wording ("rank all candidates and use
+the best k") returns exactly B0's chunks when the ranking is the same vector similarity, because the k most similar
+chunks are always among the candidates. Without a reserved share, B2 would equal B0 by construction.
 
 ### REQ-40 Ubiquitous
 THE System SHALL expand the local mode only through links between two indexed notes, never through links to

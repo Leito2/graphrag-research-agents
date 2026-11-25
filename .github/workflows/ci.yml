@@ -45,7 +45,14 @@ jobs:
         with:
           path: ~/.cache/fastembed
           key: fastembed-multilingual-e5-small
+      - name: Check out the LLM gateway (P0), for the pipeline test on its mock (REQ-38)
+        uses: actions/checkout@v4
+        with:
+          repository: Leito2/llm-gateway
+          path: llm-gateway
       - name: Install
         run: uv sync --all-packages --dev
-      - name: Integration tests (Neo4j contracts, full index, watcher freshness, real embedder)
+      - name: Integration tests (Neo4j contracts, full index, watcher freshness, real embedder, eval pipeline)
+        env:
+          LLM_GATEWAY_DIR: ${{ github.workspace }}/llm-gateway
         run: uv run pytest -m integration -q

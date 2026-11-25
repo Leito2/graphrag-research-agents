@@ -145,3 +145,12 @@ def test_req_37_judge_agreement_reported():
     # the sampled question is judged twice: its answer, then its expected answer against the human verdict
     result, _ = run(*setup([CITE_FIRST, ABSTAIN], [CORRECT, CORRECT]))
     assert result.judge_agreement == {"pairs": 1, "agreement": 1.0, "kappa": None}
+
+
+def test_calls_without_valid_structured_output_are_counted_and_invalidate_the_run():
+    from researchcore.ports import LLMOutputError
+
+    failure = LLMOutputError("no valid JSON")
+    result, rows = run(*setup([failure, failure], [failure]))
+    assert not result.valid and "structured output" in result.invalid_reason
+    assert all(row["abstained"] for row in rows)                      # failed answers count as no answer

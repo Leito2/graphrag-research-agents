@@ -167,6 +167,8 @@ class ScriptedLLM:
         if not self._replies:
             raise AssertionError(f"ScriptedLLM has no reply queued for alias {alias!r}")
         reply = self._replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
         if isinstance(reply, Completion):
             return reply
         return Completion(text=reply, provider=self._provider, model=self._model, degraded=False,

@@ -21,10 +21,11 @@ uv run pytest -q --cov                # unit + contract tests with the 80% cover
 uv run pytest -m integration -q       # needs `docker compose --profile test up -d neo4j-test` (port 7688, wiped by every test) and downloads the e5 model once
 python scripts/doctor.py              # make doctor — prerequisite check
 uv run python -m ingest full|watch|report   # make index|watch|report — index the vault, keep it fresh, list gaps
+uv run python -m evaluation snapshot|hidden-links|index|generate|review|run   # make eval-* / eval (GRA-002)
 docker compose --profile core up -d   # make up PROFILE=core|full — Neo4j, Postgres, Redis, SearXNG, llm-gateway
 ```
 
-`make ask|audit|eval` are placeholders that fail until later milestones (PLAN §13). Ruff line length is 110.
+`make ask|audit` are placeholders that fail until later milestones (PLAN §13). Ruff line length is 110.
 Default `pytest` runs skip `integration` tests (they need Docker), so a plain run stays fast and offline.
 
 ## Current state (M1, GRA-001 implemented)

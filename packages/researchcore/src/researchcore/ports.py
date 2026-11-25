@@ -99,6 +99,10 @@ class Completion:
     completion_tokens: int
 
 
+class LLMOutputError(RuntimeError):
+    """The model produced no output matching the requested JSON schema (the gateway's repair also failed)."""
+
+
 class LLM(Protocol):
     """Every language-model call goes through the llm-gateway (ADR-008), by alias, never by model."""
 

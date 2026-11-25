@@ -72,3 +72,14 @@ def test_other_errors_keep_their_status_and_code_and_never_leak_the_key():
         gateway(handler).complete("vision", [])
     assert info.value.status == 403 and info.value.code == "alias_forbidden"
     assert "secret" not in str(info.value)
+
+
+def test_a_reply_without_valid_json_is_an_llm_output_error():
+    from researchcore.ports import LLMOutputError
+
+    def handler(request):
+        error = {"message": "mock: invalid structured output", "code": "invalid_structured_output"}
+        return httpx.Response(502, json={"error": error})
+
+    with pytest.raises(LLMOutputError, match="smart"):
+        gateway(handler).complete("smart", [], json_schema={"type": "object"})

@@ -5,13 +5,17 @@ last resort in `X-Gateway-Degraded` (ADR-018). The mock is always treated as deg
 """
 import httpx
 
-from researchcore.ports import Completion
+from researchcore.ports import Completion, LLMOutputError
 
 _UNAVAILABLE = {402, 503, 504}          # budget exhausted, no provider left, total timeout
 
 
 class GatewayUnavailable(RuntimeError):
     """No provider could answer (REQ-07): the investigation must stop and name the gateway as the cause."""
+
+
+class InvalidStructuredOutput(LLMOutputError):
+    """502 invalid_structured_output: no link produced JSON matching the schema, even after one repair."""
 
 
 class GatewayRequestError(RuntimeError):
@@ -52,6 +56,8 @@ class GatewayLLM:
             raise GatewayUnavailable(f"llm-gateway unreachable at {self._url}: {error}") from error
         if response.status_code != 200:
             code, message = _error(response)
+            if code == "invalid_structured_output":
+                raise InvalidStructuredOutput(f"alias {alias!r}: {message}")
             if response.status_code in _UNAVAILABLE:
                 raise GatewayUnavailable(f"llm-gateway could not answer alias {alias!r} ({code}): {message}")
             raise GatewayRequestError(response.status_code, code, message)

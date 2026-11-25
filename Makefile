@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 PROFILE ?= core
-.PHONY: help doctor setup up down test lint fmt index watch report ask audit eval
+.PHONY: help doctor setup up down test lint fmt index watch report eval-snapshot eval-hidden eval-index eval-generate eval-review eval ask audit
 
 help:        ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-11s %s\n", $$1, $$2}'
@@ -25,5 +25,17 @@ watch:       ## Catch up, then keep the index fresh while you edit
 	uv run python -m ingest watch
 report:      ## List unresolved links, orphan notes and problems
 	uv run python -m ingest report
-ask audit eval:   ## Implemented in later milestones (PLAN.md §13)
+eval-snapshot: ## Freeze the eligible notes outside the repo and the vault (EVAL_HOME)
+	uv run python -m evaluation snapshot
+eval-hidden: ## Hide 10% of the links of SNAPSHOT=<id>
+	uv run python -m evaluation hidden-links --snapshot $(SNAPSHOT)
+eval-index: ## Index the hidden-link copy of SNAPSHOT=<id> into neo4j-eval (make up PROFILE=eval)
+	uv run python -m evaluation index --snapshot $(SNAPSHOT)
+eval-generate: ## Write question set VERSION=<v> from SNAPSHOT=<id> through the gateway
+	uv run python -m evaluation generate --snapshot $(SNAPSHOT) --version $(VERSION)
+eval-review: ## Draw the 10% review sample of VERSION=<v>, then apply your verdicts
+	uv run python -m evaluation review --version $(VERSION)
+eval:        ## Score MODE=vector (default) on SNAPSHOT=<id> and VERSION=<v>
+	uv run python -m evaluation run --snapshot $(SNAPSHOT) --version $(VERSION) --mode $(or $(MODE),vector)
+ask audit:   ## Implemented in later milestones (PLAN.md §13)
 	@echo "'$@' arrives in a later milestone — see PLAN.md §13"; exit 1

@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 from researchcore.eval.metrics import abstention_f1, citation_precision, cohen_kappa, recall_at_k
 from researchcore.eval.questions import TARGET_MIX, apply_reviews, model_family, require_reviewed
 from researchcore.eval.snapshot import require_unchanged
+from researchcore.ports import LLMOutputError
 
 if TYPE_CHECKING:
     from researchcore.answering import Answerer
@@ -33,6 +34,7 @@ class Judgment:
     correct: bool
     degraded: bool
     model: str
+    error: bool = False  # the judge produced no valid JSON
 
 
 class Judge:
@@ -40,16 +42,19 @@ class Judge:
         self.llm, self.alias = llm, alias
 
     def _ask(self, instruction: str, body: str) -> Judgment:
-        done = self.llm.complete(
-            self.alias,
-            [
-                {"role": "system", "content": instruction + ' Reply with JSON {"correct": true|false}.'},
-                {"role": "user", "content": body},
-            ],
-            carries_vault_text=True,
-            json_schema=_VERDICT,
-            max_tokens=50,
-        )
+        try:
+            done = self.llm.complete(
+                self.alias,
+                [
+                    {"role": "system", "content": instruction + ' Reply with JSON {"correct": true|false}.'},
+                    {"role": "user", "content": body},
+                ],
+                carries_vault_text=True,
+                json_schema=_VERDICT,
+                max_tokens=50,
+            )
+        except LLMOutputError:
+            return Judgment(correct=False, degraded=False, model="", error=True)
         try:
             correct = bool(json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", done.text.strip()))["correct"])
         except (ValueError, KeyError, TypeError):
@@ -111,11 +116,12 @@ def run_evaluation(
     require_unchanged(manifest, current)  # REQ-26
     require_reviewed(sample, verdicts)  # REQ-30
     kept, _ = apply_reviews(questions, verdicts)  # REQ-31
-    rows, judgments, answer_models, degraded = [], [], set(), 0
+    rows, judgments, answer_models, degraded, failed = [], [], set(), 0, 0
     for q in kept:
         answer = answerer.answer(q.question, retriever.retrieve(q.question))
         answer_models.add(answer.model) if answer.model else None
         degraded += answer.degraded
+        failed += answer.error is not None
         row = {
             "id": q.id,
             "type": q.type,
@@ -164,6 +170,7 @@ def run_evaluation(
     )
 
     degraded += sum(j.degraded for j in judgments)
+    failed += sum(j.error for j in judgments)
     records = answerer.llm.records + judge.llm.records
     generator_families = {model_family(q.generator.rsplit(":", 1)[-1]) for q in kept if q.generator}
     shared = generator_families & {model_family(m) for m in answer_models}
@@ -191,6 +198,11 @@ def run_evaluation(
         result.valid, result.invalid_reason = (
             False,
             f"{degraded} answers or judgments came from degraded links",
+        )
+    elif failed:
+        result.valid, result.invalid_reason = (
+            False,
+            f"{failed} answers or judgments had no valid structured output",
         )
     elif shared:  # REQ-29
         result.valid, result.invalid_reason = False, f"answer and generator share a model family ({shared})"

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from researchcore.answering.prompt import SCHEMA, build_messages
+from researchcore.ports import LLMOutputError
 
 if TYPE_CHECKING:
     from researchcore.llm import VaultAwareLLM
@@ -48,13 +49,16 @@ class Answerer:
     def answer(self, question: str, evidence: list[Evidence]) -> Answer:
         if not evidence:
             return Answer()
-        done = self.llm.complete(
-            self.alias,
-            build_messages(question, evidence),
-            carries_vault_text=True,
-            sources=[e.locator.split("#", 1)[0] for e in evidence],
-            json_schema=SCHEMA,
-        )
+        try:
+            done = self.llm.complete(
+                self.alias,
+                build_messages(question, evidence),
+                carries_vault_text=True,
+                sources=[e.locator.split("#", 1)[0] for e in evidence],
+                json_schema=SCHEMA,
+            )
+        except LLMOutputError:
+            return Answer(error="invalid_output")             # no valid JSON even after the gateway's repair
         try:
             data = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", done.text.strip()))
             raw_claims = [] if data.get("insufficient_evidence") else list(data.get("claims") or [])

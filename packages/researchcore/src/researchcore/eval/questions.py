@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
+from researchcore.ports import LLMOutputError
 from researchcore.vault.parser import parse_note
 from researchcore.vault.resolver import LinkResolver
 
@@ -189,14 +190,17 @@ def generate_set(
                 },
                 {"role": "user", "content": f"{_ASK[qtype]}\n\n{_context(qtype, sources, notes, folders)}"},
             ]
-            done = llm.complete(
-                alias,
-                messages,
-                carries_vault_text=True,
-                sources=sources,
-                max_tokens=400,
-                json_schema=_Q_ONLY if qtype == "unanswerable" else _QA,
-            )
+            try:
+                done = llm.complete(
+                    alias,
+                    messages,
+                    carries_vault_text=True,
+                    sources=sources,
+                    max_tokens=400,
+                    json_schema=_Q_ONLY if qtype == "unanswerable" else _QA,
+                )
+            except LLMOutputError:
+                continue
             if done.degraded or model_family(done.model) == answer_family:
                 continue  # REQ-29: never the answerer's family
             if (data := _parse(done.text)) is None:

@@ -6,7 +6,14 @@ from dataclasses import replace
 
 from researchcore.communities import Community, fingerprint, members_hash
 from researchcore.indexing.model import EmbeddedChunk, Gap, Hit, NoteGraph, ResolvedLink
-from researchcore.ports import Completion
+from researchcore.ports import (
+    Completion,
+    NotExtractable,
+    Page,
+    SearchResult,
+    SearchResults,
+    SearchUnavailable,
+)
 from researchcore.vault.resolver import note_key
 
 
@@ -228,6 +235,42 @@ class ScriptedLLM:
             prompt_tokens=sum(len(str(m.get("content", "")).split()) for m in messages),
             completion_tokens=len(reply.split()),
         )
+
+
+class FakeWebSearch:
+    """Scripted results by query; a query in `failing` raises `SearchUnavailable`; records every query."""
+
+    def __init__(
+        self,
+        results: dict[str, list[SearchResult]] | None = None,
+        unresponsive: tuple[str, ...] = (),
+        failing: set[str] | None = None,
+    ):
+        self._results, self._unresponsive = dict(results or {}), list(unresponsive)
+        self._failing = set(failing or ())
+        self.queries: list[str] = []
+
+    def search(self, query: str) -> SearchResults:
+        self.queries.append(query)
+        if query in self._failing:
+            raise SearchUnavailable(f"search failed: {query}")
+        return SearchResults(list(self._results.get(query, [])), list(self._unresponsive))
+
+
+class FakePageFetcher:
+    """Pages by URL; a URL in `failing` raises `NotExtractable(reason)`; records every fetch."""
+
+    def __init__(self, pages: dict[str, Page], failing: dict[str, str] | None = None):
+        self._pages, self._failing = dict(pages), dict(failing or {})
+        self.fetched: list[str] = []
+
+    def fetch(self, url: str) -> Page:
+        self.fetched.append(url)
+        if url in self._failing:
+            raise NotExtractable(self._failing[url])
+        if url not in self._pages:
+            raise NotExtractable("not found")
+        return self._pages[url]
 
 
 class FakeGraphQuery:

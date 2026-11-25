@@ -8,8 +8,10 @@ from researchcore.testing.fakes import (
     FakeGraphQuery,
     FakeGraphStore,
     FakeNoteWriter,
+    FakePageFetcher,
     FakeVault,
     FakeVectorStore,
+    FakeWebSearch,
     ScriptedLLM,
 )
 
@@ -20,7 +22,9 @@ __all__ = [
     "FakeGraphQuery",
     "FakeGraphStore",
     "FakeNoteWriter",
+    "FakePageFetcher",
     "FakeVault",
     "FakeVectorStore",
+    "FakeWebSearch",
     "ScriptedLLM",
 ]

@@ -1,7 +1,7 @@
 """Ports (ADR-012): the interfaces the core needs from the outside world. Adapters live in `researchadapters`.
 
 A port is added by the milestone that first needs it, not speculatively: GraphStore, VectorStore, Embedder and
-Clock (M1), LLM (M2), NoteWriter (M5), WebSearch and ScholarSearch (M6), Sandbox (M7).
+Clock (M1), LLM (M2), NoteWriter (M5), WebSearch, PageFetcher and ScholarSearch (M6), Sandbox (M7).
 """
 from dataclasses import dataclass
 from typing import Protocol
@@ -114,6 +114,48 @@ class LLM(Protocol):
 
     def complete(self, alias: str, messages: list[dict], *, json_schema: dict | None = None,
                  max_tokens: int | None = None, untrusted: bool = False) -> Completion: ...
+
+
+@dataclass(frozen=True)
+class SearchResult:
+    url: str
+    title: str
+    snippet: str
+
+
+@dataclass(frozen=True)
+class SearchResults:
+    results: list[SearchResult]
+    unresponsive: list[str]             # SearXNG engines that failed to answer this query (REQ-06)
+
+
+@dataclass(frozen=True)
+class Page:
+    url: str
+    title: str
+    text: str
+
+
+class SearchUnavailable(RuntimeError):
+    """The search provider failed, was blocked or rate-limited (REQ-62)."""
+
+
+class NotExtractable(RuntimeError):
+    """A page could not be fetched or its text extracted; the message is the reason (REQ-61)."""
+
+
+class WebSearch(Protocol):
+    def search(self, query: str) -> SearchResults:
+        """Results for one query. The adapter keeps at least 1 s between two queries and applies a 10 s
+        timeout. Raises `SearchUnavailable`."""
+        ...
+
+
+class PageFetcher(Protocol):
+    def fetch(self, url: str) -> Page:
+        """The readable text of one page. The adapter applies the 10 s timeout and `robots.txt`. Raises
+        `NotExtractable` with the reason."""
+        ...
 
 
 class GraphQuery(Protocol):

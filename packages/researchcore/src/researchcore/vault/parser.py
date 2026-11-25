@@ -48,6 +48,20 @@ def _mask_code(body: str) -> tuple[str, int]:
     return _INLINE_CODE.sub(_blank, _FENCE.sub(_blank, body)), blocks
 
 
+def _link(match: re.Match) -> Link:
+    target, _, alias = match.group(2).partition("|")
+    target, _, heading = target.partition("#")
+    return Link(target=target.strip(), heading=heading.strip() or None, alias=alias.strip() or None,
+                embed=match.group(1) == "!")
+
+
+def link_spans(text: str) -> list[tuple[int, int, Link]]:
+    """Every wikilink outside code, as (start, end, link) offsets into the original text."""
+    body_start = m.end() if (m := _FRONTMATTER.match(text)) else 0
+    prose, _ = _mask_code(text[body_start:])
+    return [(body_start + m.start(), body_start + m.end(), _link(m)) for m in _LINK.finditer(prose)]
+
+
 def parse_note(text: str, rel_path: str) -> ParsedNote:
     frontmatter: dict = {}
     fm_error = False
@@ -61,12 +75,7 @@ def parse_note(text: str, rel_path: str) -> ParsedNote:
         body, body_start = text[m.end():], m.end()
 
     prose, n_blocks = _mask_code(body)
-    links = []
-    for bang, inner in _LINK.findall(prose):
-        target, _, alias = inner.partition("|")
-        target, _, heading = target.partition("#")
-        links.append(Link(target=target.strip(), heading=heading.strip() or None,
-                          alias=alias.strip() or None, embed=bang == "!"))
+    links = [_link(m) for m in _LINK.finditer(prose)]
 
     heading_matches = list(_HEADING.finditer(prose))
     headings = [(len(h.group(1)), h.group(2)) for h in heading_matches]

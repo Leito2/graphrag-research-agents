@@ -1,4 +1,4 @@
-from researchcore.vault import parse_note
+from researchcore.vault import link_spans, parse_note
 
 NL = chr(10)
 
@@ -48,3 +48,11 @@ def test_heading_starts_point_into_the_original_text():
     assert n.headings == [(2, "Real"), (3, "Deeper")]
     assert [text[i:i + 7] for i in n.heading_starts] == ["## Real", "### Dee"]
     assert text[n.body_start:].startswith("intro")
+
+
+def test_link_spans_locate_each_wikilink_in_the_original_text_but_not_in_code():
+    text = "---\ntags: [x]\n---\nSee [[Neo4j#Setup|the setup]] and ![[img.png]].\n```\n[[NotALink]]\n```\n"
+    spans = link_spans(text)
+    assert [text[start:end] for start, end, _ in spans] == ["[[Neo4j#Setup|the setup]]", "![[img.png]]"]
+    assert [(link.target, link.alias, link.embed) for _, _, link in spans] == [("Neo4j", "the setup", False),
+                                                                               ("img.png", None, True)]

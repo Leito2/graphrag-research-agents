@@ -4,18 +4,19 @@ version = "0.1.0"
 description = "GraphRAG multi-agent research assistant over an Obsidian study vault (LangGraph, Neo4j, MCP)."
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = ["researchcore", "researchadapters", "ingest"]
+dependencies = ["researchcore", "researchadapters", "ingest", "evaluation"]
 
 [tool.uv]
 package = false
 
 [tool.uv.workspace]
-members = ["packages/*", "services/ingest"]
+members = ["packages/*", "services/ingest", "services/evaluation"]
 
 [tool.uv.sources]
 researchcore = { workspace = true }
 researchadapters = { workspace = true }
 ingest = { workspace = true }
+evaluation = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -34,10 +35,10 @@ target-version = "py312"
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["researchcore", "researchadapters", "ingest"]
+known-first-party = ["researchcore", "researchadapters", "ingest", "evaluation"]
 
 [tool.pytest.ini_options]
-testpaths = ["packages/researchcore/tests", "packages/researchadapters/tests", "services/ingest/tests", "tests"]
+testpaths = ["packages/researchcore/tests", "packages/researchadapters/tests", "services/ingest/tests", "services/evaluation/tests", "tests"]
 addopts = "-m \"not integration\""
 markers = ["integration: needs the Docker services (docker compose up -d neo4j)"]
 
@@ -50,7 +51,7 @@ fail_under = 80          # AGENTS.md: coverage of at least 80% on packages/ and 
 
 # Hexagonal dependency rule (ADR-012), checked by `lint-imports` in CI.
 [tool.importlinter]
-root_packages = ["researchcore", "researchadapters", "ingest"]
+root_packages = ["researchcore", "researchadapters", "ingest", "evaluation"]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
@@ -69,4 +70,4 @@ forbidden_modules = ["neo4j", "qdrant_client", "httpx", "requests", "fastapi", "
 name = "Nothing below the services imports ingest"
 type = "forbidden"
 source_modules = ["researchcore", "researchadapters"]
-forbidden_modules = ["ingest"]
+forbidden_modules = ["ingest", "evaluation"]

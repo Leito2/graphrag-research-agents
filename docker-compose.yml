@@ -6,7 +6,7 @@ x-core: &core
 services:
   neo4j:
     <<: *core
-    image: neo4j:community                   # pin a version in M1 (calendar versioning since 2025)
+    image: neo4j:2026.10.2-community        # pinned in M1; vector index and GDS verified on this version
     environment:
       NEO4J_AUTH: neo4j/research-dev-only
       NEO4J_PLUGINS: '["graph-data-science", "apoc"]'

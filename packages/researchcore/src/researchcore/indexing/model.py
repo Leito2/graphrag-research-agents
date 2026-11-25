@@ -4,6 +4,12 @@ from dataclasses import dataclass
 from researchcore.vault.chunker import Section
 
 
+def vector_id(chunk_id: str, note_hash: str) -> str:
+    """Id of a chunk's vector: it includes the note version, so a new version never overwrites the old one
+    until the old one is purged (ADR-014). The graph and the vector store must agree on it."""
+    return f"{chunk_id}@{note_hash[:12]}"
+
+
 @dataclass(frozen=True)
 class ResolvedLink:
     """One LINKS_TO / EMBEDS edge. `target` is a path for notes, folders and attachments, and the normalized

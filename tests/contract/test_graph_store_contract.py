@@ -110,6 +110,16 @@ def test_delete_note_removes_it(store):
     assert store.note_hashes() == {}
 
 
+def test_sources_are_still_found_after_the_note_they_link_to_is_deleted(store):
+    store.upsert_note(note("A.md", to_note("B.md")))
+    store.upsert_note(note("B.md"))
+    store.delete_note("B.md")
+    assert store.sources_linking({"b"}, set()) == {"A.md"}      # so the indexer can relink them into gaps
+    assert store.note_hashes() == {"A.md": "h1"}
+    store.relink("A.md", [to_gap("b")])
+    assert store.gaps() == [Gap("b", 1)] and store.orphans() == ["A.md"]
+
+
 def test_record_move_keeps_the_old_key_and_follows_chains(store):
     store.upsert_note(note("Course/New.md"))
     store.record_move("Course/Old.md", "Course/New.md")

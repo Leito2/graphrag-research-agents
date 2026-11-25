@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from researchcore.indexing.delta import build_note_graph, resolve_links
 from researchcore.indexing.events import Freshness, IndexReport, VaultEvent, VaultReport
-from researchcore.indexing.model import EmbeddedChunk
+from researchcore.indexing.model import EmbeddedChunk, vector_id
 from researchcore.vault.parser import ParsedNote, parse_note
 from researchcore.vault.policy import IndexPolicy
 from researchcore.vault.resolver import LinkResolver
@@ -147,7 +147,7 @@ class Indexer:
         chunks = [c for s in note_graph.sections for c in s.chunks]
         vectors = self._embedder.embed_passages([c.text for c in chunks]) if chunks else []
         heading = {s.id: s.heading_path for s in note_graph.sections}
-        embedded = [EmbeddedChunk(id=f"{c.id}@{digest[:12]}", section_id=c.section_id, note_path=parsed.path,
+        embedded = [EmbeddedChunk(id=vector_id(c.id, digest), section_id=c.section_id, note_path=parsed.path,
                                   heading_path=heading[c.section_id], hash=digest, text=c.text,
                                   vector=tuple(v)) for c, v in zip(chunks, vectors, strict=True)]
         self._vectors.upsert(embedded)

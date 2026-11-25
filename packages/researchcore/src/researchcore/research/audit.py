@@ -1,4 +1,8 @@
-"""The Fact-Auditor of `ask` (REQ-49, ADR-028): stale citations, then claims the judge finds unsupported."""
+"""The Fact-Auditor of `ask` (REQ-49, ADR-028): stale citations, then claims the judge finds unsupported.
+
+A claim the judge could not check (invalid output, or a verdict from a degraded fallback) is `unverified`,
+not `unsupported`: the note must not say the evidence fails when nobody checked it.
+"""
 
 from __future__ import annotations
 
@@ -35,7 +39,7 @@ class FactAuditor:
         self._graph_query, self._llm, self.judge_alias = graph_query, llm, judge_alias
 
     def audit(self, claims: Sequence[Claim]) -> list[AuditFinding]:
-        """One high-severity finding per stale or unsupported claim, checked against the evidence it cites."""
+        """One high-severity finding per stale, unsupported or unverified claim, against its evidence."""
         current = self._current_hashes(claims)
         findings = []
         for index, claim in enumerate(claims):
@@ -46,11 +50,10 @@ class FactAuditor:
                 findings.append(
                     AuditFinding(kind="stale", evidence_ids=stale, severity="high", claim_index=index)
                 )
-            elif not self._supported(claim):
+            elif (verdict := self._verdict(claim)) is not True:
+                kind = "unverified" if verdict is None else "unsupported"
                 ids = tuple(e.id for e in claim.evidence)
-                findings.append(
-                    AuditFinding(kind="unsupported", evidence_ids=ids, severity="high", claim_index=index)
-                )
+                findings.append(AuditFinding(kind=kind, evidence_ids=ids, severity="high", claim_index=index))
         return findings
 
     def _current_hashes(self, claims: Sequence[Claim]) -> dict[str, str]:
@@ -66,7 +69,8 @@ class FactAuditor:
             c.id: hashlib.sha256(c.text.encode("utf-8")).hexdigest() for c in self._graph_query.chunks(notes)
         }
 
-    def _supported(self, claim: Claim) -> bool:
+    def _verdict(self, claim: Claim) -> bool | None:
+        """True or False from the judge; None when there is no usable verdict."""
         cited = "\n".join(f"[{n}] <<<{e.summary}>>>" for n, e in enumerate(claim.evidence, 1))
         messages = [
             {"role": "system", "content": _JUDGE_SYSTEM},
@@ -83,8 +87,10 @@ class FactAuditor:
             )
             data = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", done.text.strip()))
         except (LLMOutputError, ValueError):
-            return False
-        return isinstance(data, dict) and data.get("supported") is True
+            return None
+        if done.degraded or not isinstance(data, dict) or not isinstance(data.get("supported"), bool):
+            return None
+        return data["supported"]
 
 
 def _is_community(evidence: Evidence) -> bool:

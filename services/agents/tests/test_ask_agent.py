@@ -288,3 +288,14 @@ def test_req_52_an_answer_the_gateway_could_not_structure_is_degraded_not_silent
 
     assert outcome.degraded_steps == ["draft"]
     assert "confidence: degraded" in outcome.note and "insufficient evidence" in outcome.note
+
+
+def test_req_52_a_claim_no_judge_could_check_is_removed_as_unverified_and_the_auditor_is_degraded():
+    w = World(answer((TEXT, [1])), LLMOutputError("invalid_structured_output"))
+
+    outcome = w.agent.start(QUESTION, max_iterations=0)
+
+    assert f"- {TEXT} — unverified" in outcome.note
+    assert "unsupported" not in outcome.note
+    assert outcome.degraded_steps == ["fact_auditor"]
+    assert "confidence: degraded" in outcome.note

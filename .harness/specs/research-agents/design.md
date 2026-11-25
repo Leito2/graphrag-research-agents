@@ -96,8 +96,11 @@ never hold text (REQ-22).
    - One `judge` call per claim not already stale, with the claim and its cited evidence, delimited as data.
    - Schema `{supported: bool, reason: str}`, through `VaultAwareLLM` (consent, exclusions, redaction:
      REQ-13, REQ-21).
-   - An `LLMOutputError` counts as unsupported, so the claim gets one more retrieval and is removed if it never
-     passes.
+   - A `false` verdict is `unsupported`.
+   - No usable verdict is `unverified` (F7, amended at verify): an `LLMOutputError`, output that is not the
+     schema, or a verdict from a degraded completion (the mock fallback). The claim gets one more retrieval, in
+     case the judge comes back, and is removed with reason `unverified` if it is never checked. The audit step
+     then lists `fact_auditor` in `degraded_steps`.
 3. Each failing claim yields one high-severity finding with `claim_index`.
 
 ## 5. Durability, approval and the CLI (REQ-53, REQ-54, ADR-027, ADR-030)

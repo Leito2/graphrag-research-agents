@@ -6,7 +6,7 @@ import pytest
 from researchcore.answering import Claim
 from researchcore.indexing import EmbeddedChunk
 from researchcore.llm import CloudPolicy, VaultAwareLLM
-from researchcore.ports import LLMOutputError
+from researchcore.ports import Completion, LLMOutputError
 from researchcore.research.audit import FactAuditor
 from researchcore.research.contracts import Evidence
 from researchcore.testing import FakeGraphQuery, FakeGraphStore, FakeVectorStore, ScriptedLLM
@@ -76,16 +76,22 @@ def test_req_49_judge_rejection_is_an_unsupported_finding():
     assert finding.evidence_ids == ("c1",)
 
 
-def test_req_49_invalid_judge_json_counts_as_unsupported():
+def test_req_49_invalid_judge_json_is_an_unverified_finding():
     s, claims, evidence = one_claim_setup("not json at all")
     [finding] = s.auditor.audit(claims)
-    assert finding.kind == "unsupported"
+    assert (finding.kind, finding.severity, finding.claim_index) == ("unverified", "high", 0)
 
 
-def test_req_49_judge_output_error_counts_as_unsupported():
+def test_req_49_judge_output_error_is_an_unverified_finding():
     s, claims, evidence = one_claim_setup(LLMOutputError("no valid JSON"))
     [finding] = s.auditor.audit(claims)
-    assert finding.kind == "unsupported"
+    assert finding.kind == "unverified"
+
+
+def test_req_49_a_verdict_from_a_degraded_judge_is_unverified():
+    s, claims, evidence = one_claim_setup(Completion(SUPPORTED, "mock", "mock-judge", True, 10, 5))
+    [finding] = s.auditor.audit(claims)
+    assert finding.kind == "unverified"
 
 
 def test_req_49_fenced_judge_json_is_accepted():

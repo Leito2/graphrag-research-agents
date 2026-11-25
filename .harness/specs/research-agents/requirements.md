@@ -23,7 +23,10 @@ shared Answerer.
 ### REQ-49 Event-driven
 WHEN a draft answer is ready THEN the Fact-Auditor SHALL record a high-severity finding for every claim:
 - whose cited evidence no longer matches the index by content hash (stale), or
-- that the `judge` alias does not find supported by its cited evidence (unsupported).
+- that the `judge` alias does not find supported by its cited evidence (unsupported), or
+- that no judge could check: invalid output, or a verdict from a degraded fallback (unverified). The note
+  names this case `unverified`, never `unsupported`, and lists `fact_auditor` as a degraded step (REQ-52).
+  Amended at verify on 2026-11-25, finding F7.
 
 ### REQ-50 Event-driven
 WHEN the Fact-Auditor reports high-severity findings and the iteration counter is below the configured maximum

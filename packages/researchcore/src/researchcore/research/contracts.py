@@ -6,7 +6,8 @@ from pydantic import BaseModel, Field
 Mode = Literal["ask", "deep-research", "staleness-audit", "gap-map", "study-plan"]
 Source = Literal["vault", "web", "scholar", "vision", "code"]
 FindingKind = Literal[
-    "note_vs_web", "note_vs_note", "visual_vs_text", "numeric", "outdated", "unsupported", "stale"
+    "note_vs_web", "note_vs_note", "visual_vs_text", "numeric", "outdated", "unsupported", "stale",
+    "unverified",  # no judge gave a usable verdict (down, invalid output, degraded fallback)
 ]
 Status = Literal["planning", "researching", "auditing", "synthesizing", "awaiting_human", "done", "error"]
 
@@ -37,7 +38,7 @@ class AuditFinding(BaseModel):
 
 class RemovedClaim(BaseModel):
     claim: str
-    reason: Literal["stale", "unsupported"]
+    reason: Literal["stale", "unsupported", "unverified"]
 
 
 class Citation(BaseModel):

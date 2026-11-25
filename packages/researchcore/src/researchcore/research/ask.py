@@ -80,18 +80,21 @@ class AskSteps:
         by_id = {e.id: e for e in state.evidence}
         claims = [Claim(c.claim, tuple(by_id[i] for i in c.evidence_ids)) for c in note.citations]
         findings = self._auditor.audit(claims)
+        seen = self._seen(state, "fact_auditor", start)
+        if any(f.kind == "unverified" for f in findings) and "fact_auditor" not in seen["degraded_steps"]:
+            seen["degraded_steps"].append("fact_auditor")  # no judge checked these claims (REQ-52)
         return {
             "findings": findings,
             "note": note.model_copy(update={"findings": findings}),
             "status": "auditing",
-            **self._seen(state, "fact_auditor", start),
+            **seen,
         }
 
     def finalize(self, state: ResearchState) -> dict:
         """Drop the claims that still have an open high finding and say why (REQ-51, REQ-52)."""
         note = _note(state)
         reasons = {
-            f.claim_index: "stale" if f.kind == "stale" else "unsupported"
+            f.claim_index: f.kind if f.kind in ("stale", "unverified") else "unsupported"
             for f in state.findings
             if f.severity == "high" and not f.resolved and f.claim_index is not None
         }

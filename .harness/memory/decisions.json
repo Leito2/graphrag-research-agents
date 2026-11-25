@@ -272,6 +272,34 @@
       "status": "accepted",
       "date": "2026-11-25",
       "source": ".harness/specs/research-agents/design.md"
+    },
+    {
+      "id": "ADR-031",
+      "title": "deep-research flow vault_analyst → planner → web_researcher → draft → fact_auditor ⟲ targeted → finalize → human → writer; contradictions are low-severity note_vs_web findings that only choose the claim's section",
+      "status": "proposed",
+      "date": "2026-11-25",
+      "source": ".harness/specs/deep-research/design.md"
+    },
+    {
+      "id": "ADR-032",
+      "title": "Web behind two ports: WebSearch (SearXNG JSON, pause between queries) and PageFetcher (httpx + trafilatura, robots.txt, 10 s); the budget is enforced in the core",
+      "status": "proposed",
+      "date": "2026-11-25",
+      "source": ".harness/specs/deep-research/design.md"
+    },
+    {
+      "id": "ADR-033",
+      "title": "Untrusted path: LLM.complete(untrusted) sends X-Untrusted-Content, Completion.flags carries X-Guardrail-Flags, 400 guardrail_blocked raises UntrustedContentBlocked; one extract call per page, so a flagged page is dropped on its own",
+      "status": "proposed",
+      "date": "2026-11-25",
+      "source": ".harness/specs/deep-research/design.md"
+    },
+    {
+      "id": "ADR-034",
+      "title": "Web queries carry vault text only with VAULT_CLOUD_CONSENT=true; without it the planner sees the topic only and a claim that cites the vault is never sent as a web query",
+      "status": "proposed",
+      "date": "2026-11-25",
+      "source": ".harness/specs/deep-research/design.md"
     }
   ]
 }

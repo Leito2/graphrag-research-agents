@@ -45,7 +45,7 @@
     {
       "id": "GRA-005",
       "title": "M5 + M6 (MVP part) — deep-research with the web: Planner, SearXNG, page extraction, untrusted evidence, three-section note",
-      "phase": "proposal",
+      "phase": "spec",
       "status": "in_progress",
       "spec_dir": ".harness/specs/deep-research",
       "mode": "interactive",

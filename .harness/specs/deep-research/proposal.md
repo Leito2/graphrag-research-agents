@@ -102,3 +102,12 @@ what the vault already says. The note separates three sections:
 - **Free-tier quotas:** one `extract` call per page plus one `judge` call per claim. The budget in question 3
   limits a run to about 8 + 1 + 1 + (claims × 2) calls.
 - **Pages that need JavaScript:** recorded as "not extractable"; Crawl4AI comes later.
+
+## Spec gate decisions (2026-11-25)
+1. Web queries use vault text only with `VAULT_CLOUD_CONSENT=true`, never from excluded folders or private notes;
+   without consent they come from the topic text only.
+2. One `extract` call per page, marked untrusted; a flagged page is dropped on its own.
+3. Budget per search round: 4 queries, 5 results each, 8 pages, 10 s timeout, 20,000 characters, `robots.txt`
+   respected, 1 s between SearXNG queries.
+4. Contradictions: one `judge` call per claim that cites both vault and web evidence.
+5. Planner alias `fast`, configurable with `PLANNER_ALIAS`.

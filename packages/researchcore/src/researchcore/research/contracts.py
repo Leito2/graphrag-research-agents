@@ -5,7 +5,9 @@ from pydantic import BaseModel, Field
 
 Mode = Literal["ask", "deep-research", "staleness-audit", "gap-map", "study-plan"]
 Source = Literal["vault", "web", "scholar", "vision", "code"]
-FindingKind = Literal["note_vs_web", "note_vs_note", "visual_vs_text", "numeric", "outdated"]
+FindingKind = Literal[
+    "note_vs_web", "note_vs_note", "visual_vs_text", "numeric", "outdated", "unsupported", "stale"
+]
 Status = Literal["planning", "researching", "auditing", "synthesizing", "awaiting_human", "done", "error"]
 
 
@@ -27,9 +29,15 @@ class Evidence(BaseModel):
 
 class AuditFinding(BaseModel):
     kind: FindingKind
-    evidence_ids: tuple[str, str]
+    evidence_ids: tuple[str, ...] = Field(min_length=1)
     severity: Literal["low", "high"]
     resolved: bool = False
+    claim_index: int | None = None         # which claim of the draft the finding is about (ask mode)
+
+
+class RemovedClaim(BaseModel):
+    claim: str
+    reason: Literal["stale", "unsupported"]
 
 
 class Citation(BaseModel):
@@ -41,11 +49,13 @@ class ResearchNote(BaseModel):
     """What the Writer saves into the vault's output folder (after human approval, ADR-11)."""
     title: str
     mode: Mode
+    question: str = ""
     body: str | None                       # None => "insufficient evidence"
     citations: list[Citation] = []
     confidence: Literal["high", "medium", "degraded"]
     findings: list[AuditFinding] = []
     suggested_edits: list[str] = []        # proposals for existing notes, never applied (ADR-3)
+    removed_claims: list[RemovedClaim] = []
 
 
 class ResearchState(BaseModel):
@@ -60,3 +70,7 @@ class ResearchState(BaseModel):
     note: ResearchNote | None = None
     approved: bool | None = None           # human decision at the interrupt
     status: Status = "planning"
+    retrieval_mode: str = "local"
+    models: list[str] = []
+    degraded_steps: list[str] = []
+    created_at: str = ""

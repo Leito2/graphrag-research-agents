@@ -35,7 +35,7 @@
     {
       "id": "GRA-004",
       "title": "M5 (MVP part) \u2014 the ask research agent: Fact-Auditor, human approval, Writer and live communities",
-      "phase": "tasks",
+      "phase": "apply",
       "status": "in_progress",
       "spec_dir": ".harness/specs/research-agents",
       "mode": "interactive",

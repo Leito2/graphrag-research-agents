@@ -46,6 +46,12 @@ tools (GRA-004); MCP exposure of the tools (end of the MVP); Microsoft GraphRAG 
 3. **Community levels.** Leiden can return a hierarchy. Using only the final level keeps one summary per
    community, so there is less to generate and review. Several levels would help very broad questions.
 
+## Spec gate (approved 2026-11-25)
+1. Local re-ranking uses the cosine between the question and the e5 vectors already stored. A cross-encoder is a
+   later, measured variant.
+2. Community summaries use the `extract` alias.
+3. Only the final Leiden level is used in the MVP.
+
 ## Risks
 - **Summary cost:** dozens of communities × one summary each. Batch generation, reuse by content hash, and
   free-tier quotas.

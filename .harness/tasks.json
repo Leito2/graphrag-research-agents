@@ -25,8 +25,8 @@
     {
       "id": "GRA-003",
       "title": "M3 \u2014 GraphRAG retrieval: local (B2), global (B3) and the graph tools",
-      "phase": "spec",
-      "status": "awaiting_human_gate",
+      "phase": "design",
+      "status": "in_progress",
       "spec_dir": ".harness/specs/graphrag-retrieval",
       "mode": "interactive",
       "created_at": "2026-11-25T00:00:00Z",

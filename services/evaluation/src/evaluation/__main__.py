@@ -11,6 +11,7 @@ from evaluation.settings import EvalSettings
 from evaluation.wiring import EvalRuntime, build_eval_runtime
 from researchadapters.fs_vault import iter_vault, on_disk
 from researchcore.answering import Answerer
+from researchcore.communities import refresh_summaries
 from researchcore.eval.hidden_links import hide_links
 from researchcore.eval.questions import (
     apply_reviews,
@@ -96,6 +97,18 @@ def _review(rt: EvalRuntime, args: argparse.Namespace) -> int:
     return 0
 
 
+def _communities(rt: EvalRuntime, args: argparse.Namespace) -> int:
+    _verified_notes(rt, args.snapshot)  # the eval index must hold this snapshot
+    store, query, embedder = rt.graph_tools()
+    store.compute()
+    report = refresh_summaries(store, query, rt.vault_llm(), embedder, alias=rt.settings.summary_alias)
+    print(
+        f"communities: {len(store.communities())}; summarized {report.summarized}, reused {report.reused}, "
+        f"failed {report.failed}"
+    )
+    return 0 if report.failed == 0 else 1
+
+
 def _run(rt: EvalRuntime, args: argparse.Namespace) -> int:
     s, snapshot = rt.settings, args.snapshot
     questions = rt.sets.load(args.version)
@@ -148,6 +161,8 @@ def main(
     gen.add_argument("--seed", type=int, default=13)
     review = commands.add_parser("review", help="draw the 10%% review sample, then apply your verdicts")
     review.add_argument("--version", required=True)
+    comm = commands.add_parser("communities", help="compute communities and refresh their summaries")
+    comm.add_argument("--snapshot", required=True)
     run = commands.add_parser("run", help="answer, judge and score one retrieval mode")
     run.add_argument("--snapshot", required=True)
     run.add_argument("--version", required=True)
@@ -168,6 +183,7 @@ def main(
             "generate": _generate,
             "review": _review,
             "run": _run,
+            "communities": _communities,
         }
         return commands_by_name[args.command](runtime, args)
     finally:

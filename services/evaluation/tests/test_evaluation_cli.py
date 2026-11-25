@@ -12,7 +12,9 @@ from researchcore.llm import CloudPolicy, VaultAwareLLM
 from researchcore.retrieval import VectorRetriever
 from researchcore.testing import (
     FakeClock,
+    FakeCommunityStore,
     FakeEmbedder,
+    FakeGraphQuery,
     FakeGraphStore,
     FakeVault,
     FakeVectorStore,
@@ -55,6 +57,7 @@ def setup(tmp_path):
             vault_llm=lambda: VaultAwareLLM(llm, CloudPolicy(consent=True)),
             coverage=lambda: lambda question: False,
             retriever=lambda mode: VectorRetriever(vectors, embedder),
+            graph_tools=lambda: (FakeCommunityStore(graph), FakeGraphQuery(graph, vectors), embedder),
             results=FsResults(settings.eval_home, repo / "eval" / "results"),
         )
 
@@ -148,3 +151,14 @@ def test_run_scores_one_mode_and_flags_a_shared_model_family(setup, capsys):
     result = json.loads((repo / "eval" / "results" / "r1.json").read_text(encoding="utf-8"))
     assert result["questions"] == 20 and result["mode"] == "vector" and result["recall_at_10"] is not None
     assert (home / "runs" / "r1" / "answers.jsonl").exists()
+
+
+def test_communities_are_computed_and_summarized_on_the_eval_index(setup, capsys):
+    _, out = run(setup, ["snapshot", "--date", "20261125"], capsys)
+    snapshot_id = out.split()[1].rstrip(":")
+    run(setup, ["hidden-links", "--snapshot", snapshot_id], capsys)
+    run(setup, ["index", "--snapshot", snapshot_id], capsys)
+    code, out = run(setup, ["communities", "--snapshot", snapshot_id], capsys)
+    assert (
+        code == 0 and "communities: 1; summarized 1, reused 0, failed 0" in out
+    )  # the ring is one community

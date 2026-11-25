@@ -10,7 +10,7 @@ from researchadapters.fs_snapshot import FsSnapshotter
 from researchadapters.results_fs import FsResults
 from researchcore.indexing import Indexer
 from researchcore.llm import VaultAwareLLM
-from researchcore.ports import VaultReader
+from researchcore.ports import CommunityStore, Embedder, GraphQuery, VaultReader
 from researchcore.retrieval import VectorRetriever
 
 
@@ -26,6 +26,7 @@ class EvalRuntime:
     coverage: Callable[[], Callable[[str], bool]] | None = None  # "does the eval index answer this?"
     retriever: Callable[[str], VectorRetriever] | None = None  # mode name -> retriever over the eval index
     results: FsResults | None = None
+    graph_tools: Callable[[], tuple[CommunityStore, GraphQuery, Embedder]] | None = None  # eval index
 
 
 def build_eval_runtime(settings: EvalSettings) -> EvalRuntime:
@@ -79,6 +80,15 @@ def build_eval_runtime(settings: EvalSettings) -> EvalRuntime:
         _, vectors = eval_stores()
         return VectorRetriever(vectors, embedder)
 
+    def graph_tools() -> tuple[CommunityStore, GraphQuery, Embedder]:
+        from researchadapters.neo4j_communities import Neo4jCommunityStore
+        from researchadapters.neo4j_query import Neo4jGraphQuery
+
+        store = Neo4jCommunityStore(settings.eval_neo4j_uri, v.neo4j_user, v.neo4j_password)
+        query = Neo4jGraphQuery(settings.eval_neo4j_uri, v.neo4j_user, v.neo4j_password)
+        opened.extend([store, query])
+        return store, query, embedder
+
     def close() -> None:
         for resource in opened:
             resource.close()
@@ -93,5 +103,6 @@ def build_eval_runtime(settings: EvalSettings) -> EvalRuntime:
         vault_llm=vault_llm,
         coverage=coverage,
         retriever=retriever,
+        graph_tools=graph_tools,
         results=FsResults(settings.eval_home, eval_dir / "results"),
     )

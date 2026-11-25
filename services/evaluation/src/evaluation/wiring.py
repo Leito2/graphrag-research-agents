@@ -75,10 +75,23 @@ def build_eval_runtime(settings: EvalSettings) -> EvalRuntime:
         return is_covered
 
     def retriever(mode: str) -> VectorRetriever:
-        if mode != "vector":
-            raise ValueError(f"retrieval mode {mode!r} arrives in GRA-003; GRA-002 has only 'vector'")
+        from researchadapters.neo4j_communities import Neo4jCommunityStore
+        from researchadapters.neo4j_query import Neo4jGraphQuery
+        from researchcore.retrieval import GlobalRetriever, LocalRetriever
+
         _, vectors = eval_stores()
-        return VectorRetriever(vectors, embedder)
+        if mode == "vector":
+            return VectorRetriever(vectors, embedder)
+        conn = (settings.eval_neo4j_uri, v.neo4j_user, v.neo4j_password)
+        if mode in ("local", "local+tags"):
+            query = Neo4jGraphQuery(*conn)
+            opened.append(query)
+            return LocalRetriever(vectors, embedder, query, via_tags=mode == "local+tags")
+        if mode == "global":
+            store = Neo4jCommunityStore(*conn)
+            opened.append(store)
+            return GlobalRetriever(store, embedder, vault_llm(), settings.answer_alias)
+        raise ValueError(f"unknown retrieval mode {mode!r}: vector, local, local+tags or global")
 
     def graph_tools() -> tuple[CommunityStore, GraphQuery, Embedder]:
         from researchadapters.neo4j_communities import Neo4jCommunityStore

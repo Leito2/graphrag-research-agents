@@ -13,6 +13,7 @@ from researchadapters.fs_vault import iter_vault, on_disk
 from researchcore.answering import Answerer
 from researchcore.communities import refresh_summaries
 from researchcore.eval.hidden_links import hide_links
+from researchcore.eval.metrics import compare
 from researchcore.eval.questions import (
     apply_reviews,
     check_mix,
@@ -127,12 +128,21 @@ def _run(rt: EvalRuntime, args: argparse.Namespace) -> int:
         hidden_links=rt.snapshotter.load_hidden_links(snapshot),
         notes=_verified_notes(rt, snapshot),
     )
+    if args.mode != "vector":
+        baseline = rt.results.latest_baseline(result.snapshot_id, args.version, s.answer_alias)
+        if baseline:
+            result.baseline, result.vs_baseline = (
+                baseline["run_id"],
+                compare(result.per_type, baseline["per_type"]),
+            )
     path = rt.results.write(result, rows)
     status = "valid" if result.valid else f"INVALID ({result.invalid_reason})"
     print(f"run {run_id}: {result.questions} questions, {status}; results in {path}")
     for qtype, values in result.per_type.items():
         print(f"  {qtype}: {values}")
     print(f"  abstention F1 {result.abstention_f1:.2f}; Recall@10 {result.recall_at_10}")
+    if args.mode != "vector":
+        print(f"  vs B0 ({result.baseline or 'no valid B0 run yet'}): {result.vs_baseline}")
     return 0 if result.valid else 1
 
 

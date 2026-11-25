@@ -136,3 +136,10 @@ def test_req_38_pipeline_runs_against_the_gateway_mock(tmp_path, gateway, neo4j_
     assert result["valid"] is False and ("degraded" in reason or "structured output" in reason)
     assert result["questions"] == 11 and result["recall_at_10"] is not None  # every stage ran to the end
     assert (home / "runs" / "ci" / "answers.jsonl").exists()
+
+    code, out = cli(
+        "run", "--snapshot", snapshot_id, "--version", "fixture", "--mode", "local", "--run-id", "ci-b2"
+    )
+    local = json.loads((repo / "eval" / "results" / "ci-b2.json").read_text(encoding="utf-8"))
+    assert code == 1 and local["mode"] == "local" and local["questions"] == 11
+    assert local["baseline"] is None  # the B0 run above is invalid: nothing to compare

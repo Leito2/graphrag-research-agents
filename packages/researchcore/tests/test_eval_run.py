@@ -153,4 +153,22 @@ def test_calls_without_valid_structured_output_are_counted_and_invalidate_the_ru
     failure = LLMOutputError("no valid JSON")
     result, rows = run(*setup([failure, failure], [failure]))
     assert not result.valid and "structured output" in result.invalid_reason
-    assert all(row["abstained"] for row in rows)                      # failed answers count as no answer
+    assert all(row["abstained"] for row in rows)  # failed answers count as no answer
+
+
+def test_req_47_report_difference_to_b0_in_points():
+    from researchcore.eval.metrics import compare
+
+    b0 = {
+        "one_hop": {"questions": 10, "correctness": 0.6, "citation_precision": 0.5, "abstained": 0.1},
+        "global": {"questions": 3, "correctness": None, "citation_precision": None, "abstained": 0.0},
+    }
+    b2 = {
+        "one_hop": {"questions": 10, "correctness": 0.72, "citation_precision": 0.45, "abstained": 0.1},
+        "global": {"questions": 3, "correctness": 0.33, "citation_precision": None, "abstained": 0.0},
+        "multi_hop": {"questions": 5, "correctness": 0.4, "citation_precision": 0.5, "abstained": 0.0},
+    }
+    diff = compare(b2, b0)
+    assert diff["one_hop"] == {"correctness": 12.0, "citation_precision": -5.0, "abstained": 0.0}
+    assert diff["global"] == {"correctness": None, "citation_precision": None, "abstained": 0.0}
+    assert "multi_hop" not in diff  # no B0 number to compare with

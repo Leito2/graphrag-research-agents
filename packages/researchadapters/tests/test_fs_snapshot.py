@@ -87,3 +87,36 @@ def test_req_35_results_keep_aggregates_in_the_repo_and_answers_outside(tmp_path
         "one_hop.questions": 1.0,
         "one_hop.correctness": 1.0,
     }
+
+
+def test_req_47_the_latest_valid_b0_run_on_the_same_snapshot_set_and_alias_is_the_baseline(tmp_path):
+    import os
+
+    from researchadapters.results_fs import FsResults
+
+    results = tmp_path / "results"
+    results.mkdir()
+
+    def write(name, mtime, **overrides):
+        data = {
+            "run_id": name,
+            "mode": "vector",
+            "valid": True,
+            "snapshot_id": "s1",
+            "set_version": "v0",
+            "aliases": {"answer": "smart"},
+            "per_type": {},
+            **overrides,
+        }
+        path = results / f"{name}.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        os.utime(path, (mtime, mtime))
+
+    write("old", 100)
+    write("new", 200)
+    write("newer-but-invalid", 300, valid=False)
+    write("newer-but-local", 400, mode="local")
+    write("other-set", 500, set_version="v1")
+    store = FsResults(tmp_path / "home", results)
+    assert store.latest_baseline("s1", "v0", "smart")["run_id"] == "new"
+    assert store.latest_baseline("s1", "v0", "smart_local") is None

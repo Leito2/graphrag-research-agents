@@ -9,7 +9,7 @@ from researchadapters.fs_snapshot import FsSnapshotter
 from researchadapters.results_fs import FsResults
 from researchcore.indexing import Indexer
 from researchcore.llm import CloudPolicy, VaultAwareLLM
-from researchcore.retrieval import VectorRetriever
+from researchcore.retrieval import LocalRetriever, VectorRetriever
 from researchcore.testing import (
     FakeClock,
     FakeCommunityStore,
@@ -56,7 +56,13 @@ def setup(tmp_path):
             sets=FsSets(settings.eval_home, repo / "eval" / "sets"),
             vault_llm=lambda: VaultAwareLLM(llm, CloudPolicy(consent=True)),
             coverage=lambda: lambda question: False,
-            retriever=lambda mode: VectorRetriever(vectors, embedder),
+            retriever=lambda mode: (
+                VectorRetriever(vectors, embedder)
+                if mode == "vector"
+                else LocalRetriever(
+                    vectors, embedder, FakeGraphQuery(graph, vectors), via_tags=mode == "local+tags"
+                )
+            ),
             graph_tools=lambda: (FakeCommunityStore(graph), FakeGraphQuery(graph, vectors), embedder),
             results=FsResults(settings.eval_home, repo / "eval" / "results"),
         )
@@ -162,3 +168,26 @@ def test_communities_are_computed_and_summarized_on_the_eval_index(setup, capsys
     assert (
         code == 0 and "communities: 1; summarized 1, reused 0, failed 0" in out
     )  # the ring is one community
+
+
+def test_local_mode_runs_and_says_when_there_is_no_valid_b0_to_compare(setup, capsys):
+    _, _, repo, home, _ = setup
+    _, out = run(setup, ["snapshot", "--date", "20261125"], capsys)
+    snapshot_id = out.split()[1].rstrip(":")
+    for argv in (
+        ["hidden-links", "--snapshot", snapshot_id],
+        ["index", "--snapshot", snapshot_id],
+        ["generate", "--snapshot", snapshot_id, "--version", "v0", "--total", "20"],
+        ["review", "--version", "v0"],
+    ):
+        run(setup, argv, capsys)
+    review = home / "sets" / "v0" / "review.jsonl"
+    rows = [{**json.loads(line), "verdict": "ok"} for line in review.read_text(encoding="utf-8").splitlines()]
+    review.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    code, out = run(
+        setup,
+        ["run", "--snapshot", snapshot_id, "--version", "v0", "--mode", "local", "--run-id", "b2"],
+        capsys,
+    )
+    result = json.loads((repo / "eval" / "results" / "b2.json").read_text(encoding="utf-8"))
+    assert result["mode"] == "local" and "vs B0 (no valid B0 run yet)" in out and result["baseline"] is None

@@ -32,3 +32,16 @@ def cohen_kappa(a: list[bool], b: list[bool]) -> float | None:
     pa, pb = mean(a), mean(b)
     chance = pa * pb + (1 - pa) * (1 - pb)
     return None if chance == 1 else (observed - chance) / (1 - chance)
+
+
+def compare(per_type: dict[str, dict], baseline: dict[str, dict]) -> dict[str, dict[str, float | None]]:
+    """Difference to the baseline in percentage points, per question type (REQ-47); None if either is None."""
+    diff = {}
+    for qtype, values in per_type.items():
+        if qtype not in baseline:
+            continue
+        diff[qtype] = {}
+        for metric in ("correctness", "citation_precision", "abstained"):
+            ours, theirs = values.get(metric), baseline[qtype].get(metric)
+            diff[qtype][metric] = None if ours is None or theirs is None else round((ours - theirs) * 100, 1)
+    return diff

@@ -39,6 +39,21 @@ class FsResults:
         self._log_mlflow(result)
         return path
 
+    def latest_baseline(self, snapshot_id: str, set_version: str, answer_alias: str) -> dict | None:
+        """The newest valid `vector` (B0) result on the same snapshot, set and answering alias."""
+        candidates = []
+        for path in self._results.glob("*.json") if self._results.exists() else []:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if (
+                data.get("mode") == "vector"
+                and data.get("valid")
+                and data.get("snapshot_id") == snapshot_id
+                and data.get("set_version") == set_version
+                and data.get("aliases", {}).get("answer") == answer_alias
+            ):
+                candidates.append((path.stat().st_mtime, data))
+        return max(candidates, key=lambda item: item[0])[1] if candidates else None
+
     @staticmethod
     def _log_mlflow(result: RunResult) -> None:
         if not os.environ.get("MLFLOW_TRACKING_URI"):

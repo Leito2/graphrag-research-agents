@@ -95,6 +95,8 @@ class RunResult:
     valid: bool = True
     invalid_reason: str = ""
     degraded_calls: int = field(default=0)
+    baseline: str | None = None  # the B0 run this one is compared with (REQ-47)
+    vs_baseline: dict | None = None  # percentage points per question type
 
 
 def run_evaluation(

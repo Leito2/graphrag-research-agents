@@ -8,7 +8,7 @@ from pathlib import Path, PurePosixPath
 _PREFIX = "\\\\?\\"                         # the Windows extended-length path prefix: \\?\
 
 
-def _on_disk(path: Path) -> Path:
+def on_disk(path: Path) -> Path:
     """Every disk access goes through here: on Windows, vault paths often exceed the 260-character limit."""
     resolved = path.resolve()
     if os.name == "nt" and not str(resolved).startswith(_PREFIX):
@@ -17,11 +17,11 @@ def _on_disk(path: Path) -> Path:
 
 
 def read_note(root: Path, rel_path: str) -> str:
-    return _on_disk(root / rel_path).read_text(encoding="utf-8")
+    return on_disk(root / rel_path).read_text(encoding="utf-8")
 
 
 def _iter_files(root: Path, pattern: str, exclude: tuple[str, ...], keep=lambda p: True) -> list[str]:
-    base = _on_disk(root)
+    base = on_disk(root)
     files = []
     for p in base.rglob(pattern):
         rel = p.relative_to(base).as_posix()
@@ -56,4 +56,4 @@ class FsVault:
         return iter_attachments(self.root, self.exclude)
 
     def mtime(self, rel_path: str) -> float:
-        return _on_disk(self.root / rel_path).stat().st_mtime
+        return on_disk(self.root / rel_path).stat().st_mtime

@@ -25,6 +25,16 @@ services:
     ports: ["7688:7687"]
     mem_limit: 700m
 
+  neo4j-eval:                                # frozen evaluation index (ADR-019): the hidden-link copy of a snapshot
+    profiles: ["eval"]
+    image: neo4j:2026.10.2-community
+    environment:
+      NEO4J_AUTH: neo4j/research-dev-only
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 512m
+    ports: ["7689:7687"]
+    mem_limit: 1400m
+
   qdrant:                                    # not in the MVP (ADR-016): vectors live in Neo4j. Opt in with --profile qdrant
     profiles: ["qdrant"]
     image: qdrant/qdrant:latest              # pin when a milestone needs it again (M4 hybrid search)

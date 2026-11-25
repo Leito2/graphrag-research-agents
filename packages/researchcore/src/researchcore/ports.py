@@ -6,6 +6,7 @@ Clock (M1), LLM (M2), NoteWriter (M5), WebSearch and ScholarSearch (M6), Sandbox
 from dataclasses import dataclass
 from typing import Protocol
 
+from researchcore.eval.snapshot import Manifest
 from researchcore.indexing.model import EmbeddedChunk, Gap, Hit, NoteGraph, ResolvedLink
 
 
@@ -103,6 +104,18 @@ class LLM(Protocol):
 
     def complete(self, alias: str, messages: list[dict], *, json_schema: dict | None = None,
                  max_tokens: int | None = None) -> Completion: ...
+
+
+class Snapshotter(Protocol):
+    """Frozen copies of the vault for evaluation, kept outside the repository and the vault (REQ-25)."""
+
+    def create(self, notes: dict[str, str], date: str) -> Manifest: ...
+
+    def load_manifest(self, snapshot_id: str) -> Manifest: ...
+
+    def current(self, snapshot_id: str) -> dict[str, str]:
+        """Path -> content hash of the snapshot as it is on disk now (REQ-26)."""
+        ...
 
 
 class Clock(Protocol):

@@ -10,7 +10,7 @@ from agents.graph import AskAgent
 from researchcore.answering import Answerer
 from researchcore.indexing import EmbeddedChunk, Hit
 from researchcore.llm import CloudPolicy, VaultAwareLLM
-from researchcore.ports import Completion
+from researchcore.ports import Completion, LLMOutputError
 from researchcore.research.ask import AskSteps
 from researchcore.research.audit import FactAuditor
 from researchcore.retrieval.vector import VectorRetriever, as_evidence
@@ -279,3 +279,12 @@ def test_req_55_file_name_is_date_and_slug_of_the_question(question, name):
     outcome = w.agent.start(question)
 
     assert outcome.planned_path == f"Research/{name}"
+
+
+def test_req_52_an_answer_the_gateway_could_not_structure_is_degraded_not_silently_insufficient():
+    w = World(LLMOutputError("invalid_structured_output"))
+
+    outcome = w.agent.start(QUESTION)
+
+    assert outcome.degraded_steps == ["draft"]
+    assert "confidence: degraded" in outcome.note and "insufficient evidence" in outcome.note

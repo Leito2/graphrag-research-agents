@@ -69,7 +69,10 @@ class AskSteps:
             ],
             confidence="high",
         )
-        return {"note": note, "findings": [], "status": "synthesizing", **self._seen(state, "draft", start)}
+        seen = self._seen(state, "draft", start)
+        if answer.error and "draft" not in seen["degraded_steps"]:  # unusable output, not "no evidence"
+            seen["degraded_steps"].append("draft")
+        return {"note": note, "findings": [], "status": "synthesizing", **seen}
 
     def audit(self, state: ResearchState) -> dict:
         start = self._mark()

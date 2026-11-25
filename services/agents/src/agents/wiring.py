@@ -47,10 +47,14 @@ def build_agent(settings: AgentSettings, checkpointer: "BaseCheckpointSaver | No
     from researchadapters.gateway_llm import GatewayLLM
     from researchadapters.neo4j_query import Neo4jGraphQuery
     from researchadapters.neo4j_vectors import Neo4jVectorStore
+    from researchadapters.searxng import SearxngSearch
+    from researchadapters.web_fetch import HttpPageFetcher
     from researchcore.answering import Answerer
     from researchcore.llm import CloudPolicy, VaultAwareLLM
     from researchcore.research.ask import AskSteps
     from researchcore.research.audit import FactAuditor
+    from researchcore.research.deep import DeepSteps, build_research_messages
+    from researchcore.research.web import WebResearcher
     from researchcore.retrieval import GlobalRetriever, LocalRetriever, VectorRetriever
 
     stack = ExitStack()
@@ -60,7 +64,8 @@ def build_agent(settings: AgentSettings, checkpointer: "BaseCheckpointSaver | No
     conn = (settings.neo4j_uri, settings.neo4j_user, settings.neo4j_password)
     vectors, query = Neo4jVectorStore(*conn), Neo4jGraphQuery(*conn)
     gateway = GatewayLLM(settings.gateway_url, settings.gateway_key)
-    for resource in (vectors, query, gateway):
+    search, fetcher = SearxngSearch(settings.searxng_url), HttpPageFetcher()
+    for resource in (vectors, query, gateway, search, fetcher):
         stack.callback(resource.close)
     policy = settings.policy()
     llm = VaultAwareLLM(
@@ -84,15 +89,20 @@ def build_agent(settings: AgentSettings, checkpointer: "BaseCheckpointSaver | No
         raise ValueError(f"unknown retrieval mode {mode!r}")
 
     retriever = _ModeRetriever(retriever_for)
-    steps = AskSteps(
+    auditor = FactAuditor(query, llm, settings.judge_alias)
+    steps = AskSteps(retriever, Answerer(llm, settings.answer_alias), auditor, _SystemClock(), llm=llm)
+    deep = DeepSteps(
+        steps,
         retriever,
-        Answerer(llm, settings.answer_alias),
-        FactAuditor(query, llm, settings.judge_alias),
-        _SystemClock(),
-        llm=llm,
+        WebResearcher(search, fetcher, llm, settings.extract_alias),
+        Answerer(llm, settings.answer_alias, build=build_research_messages),
+        auditor,
+        llm,
+        planner_alias=settings.planner_alias,
+        consent=settings.consent,
     )
     writer = FsNoteWriter(settings.vault_path, settings.output_dir)
-    agent = ResearchAgent(steps, writer, checkpointer, settings.output_dir)
+    agent = ResearchAgent(steps, writer, checkpointer, settings.output_dir, deep=deep)
 
     def use_mode(mode: str) -> None:
         retriever.name = mode

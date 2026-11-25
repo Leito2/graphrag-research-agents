@@ -30,6 +30,9 @@ class AgentSettings:
     consent: bool = False  # VAULT_CLOUD_CONSENT
     answer_alias: str = "smart"
     judge_alias: str = "judge"
+    planner_alias: str = "fast"  # PLANNER_ALIAS: deep-research planner
+    extract_alias: str = "extract"  # EXTRACT_ALIAS: deep-research page extraction
+    searxng_url: str = "http://localhost:8888"
     local_alias: str | None = "smart_local"
     retrieval: str = "local"
     max_iterations: int = 2
@@ -62,6 +65,9 @@ class AgentSettings:
             consent=_flag(env.get("VAULT_CLOUD_CONSENT")),
             answer_alias=env.get("ANSWER_ALIAS", cls.answer_alias),
             judge_alias=env.get("JUDGE_ALIAS", cls.judge_alias),
+            planner_alias=env.get("PLANNER_ALIAS", cls.planner_alias),
+            extract_alias=env.get("EXTRACT_ALIAS", cls.extract_alias),
+            searxng_url=env.get("SEARXNG_URL", cls.searxng_url),
             local_alias=env.get("LOCAL_ALIAS", "smart_local").strip() or None,
             retrieval=retrieval,
             max_iterations=max(0, iterations),

@@ -1,4 +1,4 @@
-"""`python -m agents ask | resume | pending`: investigate a question; a human approves the note (REQ-53)."""
+"""`python -m agents ask | research | resume | pending`: a human approves the note (REQ-53, REQ-67)."""
 
 import argparse
 import os
@@ -25,6 +25,8 @@ def _decide(rt: AgentRuntime, outcome: Outcome, args: argparse.Namespace, prompt
     print(f"path: {outcome.planned_path}")
     if outcome.degraded_steps:
         print(f"degraded steps: {', '.join(outcome.degraded_steps)}")
+    if outcome.degraded_providers:
+        print(f"degraded providers: {', '.join(outcome.degraded_providers)}")
     approve = getattr(args, "approve", None)
     if approve is None:
         if getattr(args, "no_prompt", False):
@@ -36,12 +38,13 @@ def _decide(rt: AgentRuntime, outcome: Outcome, args: argparse.Namespace, prompt
     return 0
 
 
-def _ask(rt: AgentRuntime, settings: AgentSettings, args: argparse.Namespace, prompt: Prompt) -> int:
+def _investigate(rt: AgentRuntime, settings: AgentSettings, args: argparse.Namespace, prompt: Prompt) -> int:
     print(f"thread: {args.thread_id}", flush=True)
     mode = args.mode or settings.retrieval
     rt.use_mode(mode)
     outcome = rt.agent.start(
         args.question,
+        mode="deep-research" if args.command == "research" else "ask",
         retrieval_mode=mode,
         max_iterations=settings.max_iterations,
         thread_id=args.thread_id,
@@ -74,10 +77,16 @@ def main(
 ) -> int:
     parser = argparse.ArgumentParser(prog="agents", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    ask = commands.add_parser("ask", help="investigate a question and propose a cited note")
-    ask.add_argument("question")
-    ask.add_argument("--mode", choices=MODES, help="retrieval mode (default: ASK_RETRIEVAL)")
-    ask.add_argument("--no-prompt", action="store_true", help="stop at the approval; decide with `resume`")
+    for name, help_text, positional in (
+        ("ask", "investigate a question and propose a cited note", "question"),
+        ("research", "research a topic in the vault and on the web", "topic"),
+    ):
+        investigate = commands.add_parser(name, help=help_text)
+        investigate.add_argument("question", metavar=positional)
+        investigate.add_argument("--mode", choices=MODES, help="retrieval mode (default: ASK_RETRIEVAL)")
+        investigate.add_argument(
+            "--no-prompt", action="store_true", help="stop at the approval; decide with `resume`"
+        )
     resume = commands.add_parser("resume", help="continue a thread from its last checkpoint")
     resume.add_argument("thread_id")
     decision = resume.add_mutually_exclusive_group()
@@ -90,16 +99,15 @@ def main(
     except ValueError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
-    if args.command in ("ask", "resume") and not settings.gateway_key:
+    if args.command in ("ask", "research", "resume") and not settings.gateway_key:
         print(f"error: {args.command} calls the LLM gateway: set LLM_GATEWAY_KEY", file=sys.stderr)
         return 2
-    if args.command == "ask":
+    if args.command in ("ask", "research"):
         args.thread_id = uuid.uuid4().hex
     runtime = build(settings)
     try:
-        return {"ask": _ask, "resume": _resume, "pending": _pending}[args.command](
-            runtime, settings, args, prompt
-        )
+        handlers = {"ask": _investigate, "research": _investigate, "resume": _resume, "pending": _pending}
+        return handlers[args.command](runtime, settings, args, prompt)
     except GatewayUnavailable as error:  # the last good checkpoint is kept (REQ-07, ADR-030)
         resume_cmd = f"python -m agents resume {args.thread_id}"
         print(f"error: LLM gateway unavailable ({error}); resume with: {resume_cmd}", file=sys.stderr)

@@ -51,6 +51,7 @@ class Outcome:
     planned_path: str  # vault-relative path the writer will try first
     written_path: str | None = None  # set once the note is on disk
     degraded_steps: list[str] = field(default_factory=list)
+    degraded_providers: list[str] = field(default_factory=list)  # deep-research: search providers that failed
 
 
 class ResearchAgent:
@@ -157,6 +158,7 @@ class ResearchAgent:
                 "note": render(_note(state), state),
                 "path": self._planned(state),
                 "degraded_steps": state.degraded_steps,
+                "degraded_providers": state.degraded_providers,
             }
         )
         approved = bool(decision["approved"])
@@ -180,6 +182,7 @@ class ResearchAgent:
                 payload["path"],
                 None,
                 payload["degraded_steps"],
+                payload.get("degraded_providers", []),
             )
         status = "written" if state.approved else "rejected"
         return Outcome(
@@ -189,6 +192,7 @@ class ResearchAgent:
             self._planned(state),
             self._written.get(thread_id),
             state.degraded_steps,
+            state.degraded_providers,
         )
 
 

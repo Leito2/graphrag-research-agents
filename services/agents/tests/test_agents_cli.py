@@ -12,9 +12,11 @@ from researchadapters.gateway_llm import GatewayRequestError, GatewayUnavailable
 from researchcore.answering import Answerer
 from researchcore.indexing import EmbeddedChunk
 from researchcore.llm import CloudPolicy, VaultAwareLLM
-from researchcore.ports import Completion
+from researchcore.ports import Completion, Page, SearchResult
 from researchcore.research.ask import AskSteps
 from researchcore.research.audit import FactAuditor
+from researchcore.research.deep import DeepSteps, build_research_messages
+from researchcore.research.web import WebResearcher
 from researchcore.retrieval.vector import VectorRetriever
 from researchcore.testing import (
     FakeClock,
@@ -22,7 +24,9 @@ from researchcore.testing import (
     FakeGraphQuery,
     FakeGraphStore,
     FakeNoteWriter,
+    FakePageFetcher,
     FakeVectorStore,
+    FakeWebSearch,
     ScriptedLLM,
 )
 
@@ -33,12 +37,26 @@ KEY = "sk-very-secret"
 ENV = {"VAULT_PATH": "/vault", "LLM_GATEWAY_KEY": KEY}
 SUPPORTED = json.dumps({"supported": True, "reason": "the text says so"})
 ANSWER = json.dumps({"insufficient_evidence": False, "claims": [{"text": TEXT, "citations": [1]}]})
+URL = "https://docs.test/cypher"
+PLAN = json.dumps({"covered": ["what Neo4j is"], "queries": ["q"]})
+PASSAGES = json.dumps({"relevant": True, "passages": ["Cypher is the query language of Neo4j."]})
+DEEP_DRAFT = json.dumps(
+    {
+        "insufficient_evidence": False,
+        "claims": [{"text": TEXT, "citations": [1]}, {"text": "Cypher queries Neo4j.", "citations": [2]}],
+    }
+)
+DEEP_REPLIES = (PLAN, PASSAGES, DEEP_DRAFT, SUPPORTED, SUPPORTED)
+TOPIC = "Neo4j"
+DEEP_PATH = "Research/2027-01-15 neo4j.md"
 
 
 class Rig:
     """The CLI wired over fakes. The saver outlives each `main` call, like Postgres outlives a process."""
 
-    def __init__(self, *replies):
+    def __init__(self, *replies, failing=None):
+        self.search = FakeWebSearch({"q": [SearchResult(URL, "Cypher docs", "snippet")]}, failing=failing)
+        self.fetcher = FakePageFetcher({URL: Page(URL, "Cypher docs", "Cypher is the query language.")})
         self.llm, self.saver, self.writer = ScriptedLLM(*replies), InMemorySaver(), FakeNoteWriter("Research")
         self.modes: list[str] = []
         self.vectors = FakeVectorStore()
@@ -49,14 +67,26 @@ class Rig:
 
     def build(self, settings):
         gateway = VaultAwareLLM(self.llm, CloudPolicy(consent=True))
+        retriever = VectorRetriever(self.vectors, FakeEmbedder())
+        auditor = FactAuditor(FakeGraphQuery(FakeGraphStore(), self.vectors), gateway, "judge")
         steps = AskSteps(
-            VectorRetriever(self.vectors, FakeEmbedder()),
+            retriever,
             Answerer(gateway, "smart"),
-            FactAuditor(FakeGraphQuery(FakeGraphStore(), self.vectors), gateway, "judge"),
+            auditor,
             FakeClock(1_800_000_000.0),
             llm=gateway,
         )
-        agent = ResearchAgent(steps, self.writer, self.saver, "Research")
+        deep = DeepSteps(
+            steps,
+            retriever,
+            WebResearcher(self.search, self.fetcher, gateway, "extract"),
+            Answerer(gateway, "smart", build=build_research_messages),
+            auditor,
+            gateway,
+            planner_alias="fast",
+            consent=True,
+        )
+        agent = ResearchAgent(steps, self.writer, self.saver, "Research", deep=deep)
         return AgentRuntime(agent=agent, use_mode=self.modes.append, close=lambda: None)
 
     def run(self, capsys, *argv, said="n", env=ENV):
@@ -234,3 +264,118 @@ def test_req_07_a_request_the_gateway_rejects_for_another_reason_does_not_blame_
     assert code == 2
     assert "400 invalid_request" in err and "LLM_GATEWAY_KEY" not in err
     assert f"resume with: python -m agents resume {thread}" in err
+
+
+def thread_of(out):
+    return out.splitlines()[0].removeprefix("thread: ")
+
+
+def test_req_67_research_previews_the_note_and_path_then_writes_when_approved(capsys):
+    rig = Rig(*DEEP_REPLIES)
+
+    code, out, _ = rig.run(capsys, "research", TOPIC, said="y")
+
+    assert code == 0
+    assert out.startswith("thread: ")
+    assert f"{TEXT} [[A#Intro]]" in out
+    assert f"Cypher queries Neo4j. [Cypher docs]({URL})" in out
+    assert f"path: {DEEP_PATH}" in out
+    assert f"written: {DEEP_PATH}" in out
+    assert list(rig.writer.notes) == ["2027-01-15 neo4j.md"]
+    assert rig.search.queries == ["q"]  # it ran the deep-research mode, not `ask`
+
+
+def test_req_67_research_rejected_writes_nothing(capsys):
+    rig = Rig(*DEEP_REPLIES)
+
+    code, out, _ = rig.run(capsys, "research", TOPIC, said="n")
+
+    assert code == 0
+    assert "rejected: nothing written" in out
+    assert rig.writer.notes == {}
+
+
+def test_req_67_no_prompt_leaves_a_deep_research_thread_pending_and_resume_completes_it(capsys):
+    rig = Rig(*DEEP_REPLIES)
+
+    code, out, _ = rig.run(capsys, "research", TOPIC, "--no-prompt")
+    thread = thread_of(out)
+
+    assert code == 0
+    assert f"python -m agents resume {thread}" in out
+    assert rig.writer.notes == {}
+    _, pending, _ = rig.run(capsys, "pending")
+    assert f"{thread}	{TOPIC}" in pending
+
+    code, out, _ = rig.run(capsys, "resume", thread, "--approve")
+
+    assert code == 0
+    assert f"written: {DEEP_PATH}" in out
+    assert len(rig.llm.calls) == 5  # no step repeated (REQ-54)
+
+
+def test_req_67_mode_flag_reaches_the_build_and_defaults_to_ask_retrieval(capsys):
+    rig = Rig(*DEEP_REPLIES, *DEEP_REPLIES)
+
+    rig.run(capsys, "research", TOPIC, "--mode", "global", "--no-prompt")
+    rig.run(capsys, "research", TOPIC, "--no-prompt", env={**ENV, "ASK_RETRIEVAL": "vector"})
+
+    assert rig.modes == ["global", "vector"]
+
+
+def test_req_67_research_without_the_gateway_key_exits_2_naming_the_command_and_variable(capsys):
+    rig = Rig()
+
+    code, _, err = rig.run(capsys, "research", TOPIC, env={"VAULT_PATH": "/vault"})
+
+    assert code == 2
+    assert "research calls the LLM gateway" in err and "LLM_GATEWAY_KEY" in err
+    assert rig.llm.calls == []
+
+
+def test_req_67_gateway_failures_in_research_exit_like_ask_and_name_the_thread(capsys):
+    rig = Rig(PLAN, GatewayUnavailable("quota exhausted"))
+
+    code, out, err = rig.run(capsys, "research", TOPIC, said="y")
+
+    assert code == 3
+    resume = f"python -m agents resume {thread_of(out)}"
+    expected = f"LLM gateway unavailable (quota exhausted); resume with: {resume}"
+    assert f"error: {expected}" in err
+
+    rig = Rig(GatewayRequestError(401, "invalid_api_key", "Incorrect API key provided."))
+
+    code, out, err = rig.run(capsys, "research", TOPIC, said="y")
+
+    assert code == 2
+    assert "401 invalid_api_key" in err and "LLM_GATEWAY_KEY" in err
+    assert f"resume with: python -m agents resume {thread_of(out)}" in err
+    assert rig.writer.notes == {}
+
+
+def test_req_67_the_preview_names_the_degraded_providers_and_ask_never_does(capsys):
+    rig = Rig(PLAN, ANSWER, SUPPORTED, failing={"q"})
+
+    _, out, _ = rig.run(capsys, "research", TOPIC, "--no-prompt")
+
+    assert "degraded providers: searxng" in out
+    assert "degraded steps: web_researcher" in out
+
+    _, out, _ = Rig(ANSWER, SUPPORTED).run(capsys, "ask", QUESTION, "--no-prompt")
+
+    assert "degraded providers" not in out
+
+
+def test_req_67_settings_default_and_read_the_planner_extract_and_search_values():
+    defaults = AgentSettings.from_env(ENV)
+    custom = AgentSettings.from_env(
+        {**ENV, "PLANNER_ALIAS": "tiny", "EXTRACT_ALIAS": "reader", "SEARXNG_URL": "http://search:8080"}
+    )
+
+    assert (defaults.planner_alias, defaults.extract_alias) == ("fast", "extract")
+    assert defaults.searxng_url == "http://localhost:8888"
+    assert (custom.planner_alias, custom.extract_alias, custom.searxng_url) == (
+        "tiny",
+        "reader",
+        "http://search:8080",
+    )

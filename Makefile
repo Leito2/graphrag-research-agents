@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 PROFILE ?= core
-.PHONY: help doctor setup up down test lint fmt index watch report eval-snapshot eval-hidden eval-index eval-generate eval-review eval ask audit
+.PHONY: help doctor setup up down test lint fmt index watch report eval-snapshot eval-hidden eval-index eval-generate eval-review eval ask research audit
 
 help:        ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-11s %s\n", $$1, $$2}'
@@ -39,5 +39,7 @@ eval:        ## Score MODE=vector (default) on SNAPSHOT=<id> and VERSION=<v>
 	uv run python -m evaluation run --snapshot $(SNAPSHOT) --version $(VERSION) --mode $(or $(MODE),vector)
 ask:         ## Ask Q="question" [MODE=...]; approve the note in the terminal (needs `make up`)
 	uv run python -m agents ask "$(Q)" $(if $(MODE),--mode $(MODE))
+research:    ## Research Q="topic" [MODE=...] in the vault and on the web; approve in the terminal (needs `make up`)
+	uv run python -m agents research "$(Q)" $(if $(MODE),--mode $(MODE))
 audit:       ## Implemented in a later milestone (PLAN.md §13)
 	@echo "'$@' arrives in a later milestone — see PLAN.md §13"; exit 1

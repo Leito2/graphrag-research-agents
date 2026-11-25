@@ -9,6 +9,7 @@ from pathlib import Path
 
 from evaluation.settings import EvalSettings
 from evaluation.wiring import EvalRuntime, build_eval_runtime
+from researchadapters.dotenv import environment
 from researchadapters.fs_vault import iter_vault, on_disk
 from researchcore.answering import Answerer
 from researchcore.communities import refresh_summaries
@@ -180,7 +181,9 @@ def main(
     run.add_argument("--run-id")
     args = parser.parse_args(argv)
     try:
-        settings = EvalSettings.from_env(os.environ if env is None else env, repo_root or Path.cwd())
+        settings = EvalSettings.from_env(
+            environment(Path(".env"), os.environ) if env is None else env, repo_root or Path.cwd()
+        )
         runtime = build(settings)
     except ValueError as error:
         print(f"error: {error}", file=sys.stderr)

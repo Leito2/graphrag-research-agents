@@ -12,6 +12,7 @@ from ingest.metrics import append_freshness, read_freshness_seconds
 from ingest.settings import Settings
 from ingest.watcher import VaultWatcher
 from ingest.wiring import Runtime, build_runtime
+from researchadapters.dotenv import environment
 from researchcore.indexing import IndexReport, VaultEvent, VaultReport
 
 
@@ -87,7 +88,7 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None,
     report.add_argument("--json", metavar="PATH", help="also write the report as JSON (outside the vault)")
     args = parser.parse_args(argv)
     try:
-        settings = Settings.from_env(os.environ if env is None else env)
+        settings = Settings.from_env(environment(Path(".env"), os.environ) if env is None else env)
     except ValueError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2

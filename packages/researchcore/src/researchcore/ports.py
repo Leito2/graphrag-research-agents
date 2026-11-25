@@ -1,9 +1,11 @@
 """Ports (ADR-012): the interfaces the core needs from the outside world. Adapters live in `researchadapters`.
 
-A port is added by the milestone that first needs it, not speculatively: GraphStore (M1), VectorStore and LLM
-(M2), NoteWriter (M5), WebSearch and ScholarSearch (M6), Sandbox (M7).
+A port is added by the milestone that first needs it, not speculatively: GraphStore, VectorStore, Embedder and
+Clock (M1), LLM (M2), NoteWriter (M5), WebSearch and ScholarSearch (M6), Sandbox (M7).
 """
 from typing import Protocol
+
+from researchcore.indexing.model import EmbeddedChunk, Gap, Hit, NoteGraph, ResolvedLink
 
 
 class VaultReader(Protocol):
@@ -13,4 +15,76 @@ class VaultReader(Protocol):
         """Vault-relative POSIX paths of every indexed note."""
         ...
 
+    def list_attachments(self) -> list[str]:
+        """Vault-relative POSIX paths of every non-note file: the targets of embeds."""
+        ...
+
     def read(self, rel_path: str) -> str: ...
+
+    def mtime(self, rel_path: str) -> float:
+        """Modification time of a note, in seconds since the epoch (freshness measurement, REQ-20)."""
+        ...
+
+
+class GraphStore(Protocol):
+    """The structural graph (PLAN §4.1). `Note.hash` is the commit marker of a note (ADR-014)."""
+
+    def ensure_schema(self) -> None: ...
+
+    def note_hashes(self) -> dict[str, str]:
+        """Path -> content hash of every committed note."""
+        ...
+
+    def previous_paths(self) -> dict[str, str]:
+        """Old link key -> current path, for notes that were renamed or moved."""
+        ...
+
+    def upsert_note(self, graph: NoteGraph) -> None:
+        """Replace one note's subgraph in a single transaction; the hash is written last."""
+        ...
+
+    def relink(self, path: str, links: list[ResolvedLink]) -> None:
+        """Rewrite only the links of a note, without touching sections or chunks (REQ-19)."""
+        ...
+
+    def delete_note(self, path: str) -> None: ...
+
+    def record_move(self, old: str, new: str) -> None: ...
+
+    def sources_linking(self, keys: set[str], names: set[str]) -> set[str]:
+        """Paths of the notes with a link whose target_key is in `keys` or whose target_name is in `names`."""
+        ...
+
+    def gaps(self) -> list[Gap]:
+        """Unresolved link targets with their number of incoming links, most linked first."""
+        ...
+
+    def orphans(self) -> list[str]:
+        """Notes with no incoming LINKS_TO or EMBEDS from another note."""
+        ...
+
+
+class VectorStore(Protocol):
+    def ensure_collection(self, dim: int) -> None: ...
+
+    def upsert(self, chunks: list[EmbeddedChunk]) -> None: ...
+
+    def delete_note(self, path: str, except_hash: str | None = None) -> None:
+        """Remove the note's chunks, keeping those whose hash equals `except_hash`."""
+        ...
+
+    def search(self, vector: list[float], k: int) -> list[Hit]: ...
+
+
+class Embedder(Protocol):
+    dim: int
+
+    def embed_passages(self, texts: list[str]) -> list[list[float]]: ...
+
+    def embed_query(self, text: str) -> list[float]: ...
+
+
+class Clock(Protocol):
+    def now(self) -> float:
+        """Seconds since the epoch."""
+        ...

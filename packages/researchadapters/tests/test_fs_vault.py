@@ -21,3 +21,14 @@ def test_fs_vault_implements_the_vault_reader_port(tmp_path):
     (tmp_path / "Note.md").write_text("# probe", encoding="utf-8")
     vault: VaultReader = FsVault(tmp_path)
     assert [vault.read(p) for p in vault.list_notes()] == ["# probe"]
+
+
+def test_mtime_and_attachments(tmp_path):
+    (tmp_path / ".obsidian").mkdir()
+    (tmp_path / ".obsidian" / "app.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "img").mkdir()
+    (tmp_path / "img" / "diagram.png").write_bytes(b"png")
+    (tmp_path / "Note.md").write_text("# n", encoding="utf-8")
+    vault = FsVault(tmp_path)
+    assert vault.list_attachments() == ["img/diagram.png"]            # not notes, not .obsidian
+    assert vault.mtime("Note.md") == (tmp_path / "Note.md").stat().st_mtime

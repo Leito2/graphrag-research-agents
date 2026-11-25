@@ -25,6 +25,18 @@ def iter_vault(root: Path, exclude: tuple[str, ...] = (".obsidian",)) -> list[st
     return sorted(notes)
 
 
+def iter_attachments(root: Path, exclude: tuple[str, ...] = (".obsidian",)) -> list[str]:
+    """Vault-relative POSIX paths of every non-note file (images, PDFs...), the targets of ![[embeds]]."""
+    files = []
+    for p in root.rglob("*"):
+        if not p.is_file() or p.suffix.lower() == ".md":
+            continue
+        rel = p.relative_to(root).as_posix()
+        if not any(part in exclude for part in PurePosixPath(rel).parts):
+            files.append(rel)
+    return sorted(files)
+
+
 class FsVault:
     """VaultReader over one folder on disk."""
 
@@ -36,3 +48,9 @@ class FsVault:
 
     def read(self, rel_path: str) -> str:
         return read_note(self.root, rel_path)
+
+    def list_attachments(self) -> list[str]:
+        return iter_attachments(self.root, self.exclude)
+
+    def mtime(self, rel_path: str) -> float:
+        return (self.root / rel_path).stat().st_mtime

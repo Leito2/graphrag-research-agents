@@ -6,7 +6,7 @@ NODE_KEYS: dict[str, str] = {
 
 # Deterministic relationships produced by the vault parser (ADR-001) — no LLM involved.
 STRUCTURAL_RELS: dict[str, tuple[str, str]] = {
-    "LINKS_TO": ("Note", "Note|MissingNote"),
+    "LINKS_TO": ("Note", "Note|Folder|MissingNote"),
     "IN_FOLDER": ("Note|Folder", "Folder"),
     "TAGGED": ("Note", "Tag"),
     "HAS_SECTION": ("Note", "Section"),

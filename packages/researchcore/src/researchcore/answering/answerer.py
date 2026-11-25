@@ -43,12 +43,12 @@ class Answer:
 
 class Answerer:
     def __init__(self, llm: VaultAwareLLM, alias: str):
-        self._llm, self.alias = llm, alias
+        self.llm, self.alias = llm, alias
 
     def answer(self, question: str, evidence: list[Evidence]) -> Answer:
         if not evidence:
             return Answer()
-        done = self._llm.complete(
+        done = self.llm.complete(
             self.alias,
             build_messages(question, evidence),
             carries_vault_text=True,

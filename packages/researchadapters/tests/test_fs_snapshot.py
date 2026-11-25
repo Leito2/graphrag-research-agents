@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from researchadapters.caching_embedder import CachingEmbedder
@@ -52,3 +54,36 @@ def test_the_embedding_cache_embeds_each_text_once(tmp_path):
     again = CachingEmbedder(FakeEmbedder(), tmp_path / "cache", model="fake-8")  # a new process, same disk
     assert again.embed_passages(["one"]) == [first[0]] and again.hits == 1 and again.misses == 0
     assert cached.dim == inner.dim and cached.embed_query("q") == inner.embed_query("q")
+
+
+def test_req_35_results_keep_aggregates_in_the_repo_and_answers_outside(tmp_path):
+    from researchadapters.results_fs import FsResults, flat_metrics
+    from researchcore.eval.run import RunResult
+
+    result = RunResult(
+        "r1",
+        "20261125-abcd",
+        "v0",
+        "vector",
+        {"answer": "smart", "judge": "judge"},
+        {"answer": ["gemma-4-31b-it"], "judge": ["gemma3:4b"]},
+        2,
+        {"one_hop": {"questions": 1, "correctness": 1.0, "citation_precision": None}},
+        0.5,
+        0.25,
+        None,
+        {"prompt": 10, "completion": 5},
+    )
+    rows = [{"id": "one_hop-001", "question": "What does my private note say?", "answer": "secret stuff"}]
+    path = FsResults(tmp_path / "home", tmp_path / "repo" / "eval" / "results").write(result, rows)
+    stored = json.loads(path.read_text(encoding="utf-8"))
+    assert stored["per_type"]["one_hop"]["correctness"] == 1.0 and stored["valid"] is True
+    assert "secret" not in path.read_text(encoding="utf-8")
+    assert "secret stuff" in (tmp_path / "home" / "runs" / "r1" / "answers.jsonl").read_text(encoding="utf-8")
+    assert flat_metrics(result) == {
+        "abstention_f1": 0.5,
+        "valid": 1.0,
+        "recall_at_10": 0.25,
+        "one_hop.questions": 1.0,
+        "one_hop.correctness": 1.0,
+    }

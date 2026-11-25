@@ -7,9 +7,11 @@ from pathlib import Path
 from evaluation.settings import EvalSettings
 from researchadapters.fs_sets import FsSets
 from researchadapters.fs_snapshot import FsSnapshotter
+from researchadapters.results_fs import FsResults
 from researchcore.indexing import Indexer
 from researchcore.llm import VaultAwareLLM
 from researchcore.ports import VaultReader
+from researchcore.retrieval import VectorRetriever
 
 
 @dataclass
@@ -22,6 +24,8 @@ class EvalRuntime:
     sets: FsSets | None = None
     vault_llm: Callable[[], VaultAwareLLM] | None = None  # consent routing + redaction over the gateway
     coverage: Callable[[], Callable[[str], bool]] | None = None  # "does the eval index answer this?"
+    retriever: Callable[[str], VectorRetriever] | None = None  # mode name -> retriever over the eval index
+    results: FsResults | None = None
 
 
 def build_eval_runtime(settings: EvalSettings) -> EvalRuntime:
@@ -69,6 +73,12 @@ def build_eval_runtime(settings: EvalSettings) -> EvalRuntime:
 
         return is_covered
 
+    def retriever(mode: str) -> VectorRetriever:
+        if mode != "vector":
+            raise ValueError(f"retrieval mode {mode!r} arrives in GRA-003; GRA-002 has only 'vector'")
+        _, vectors = eval_stores()
+        return VectorRetriever(vectors, embedder)
+
     def close() -> None:
         for resource in opened:
             resource.close()
@@ -82,4 +92,6 @@ def build_eval_runtime(settings: EvalSettings) -> EvalRuntime:
         sets=FsSets(settings.eval_home, eval_dir / "sets"),
         vault_llm=vault_llm,
         coverage=coverage,
+        retriever=retriever,
+        results=FsResults(settings.eval_home, eval_dir / "results"),
     )

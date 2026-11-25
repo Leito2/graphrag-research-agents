@@ -1,4 +1,4 @@
-"""`python -m evaluation snapshot|hidden-links|index|generate|review`: the frozen test bed (GRA-002)."""
+"""`python -m evaluation snapshot|hidden-links|index|generate|review|run`: evaluation harness (GRA-002)."""
 
 import argparse
 import datetime
@@ -10,6 +10,7 @@ from pathlib import Path
 from evaluation.settings import EvalSettings
 from evaluation.wiring import EvalRuntime, build_eval_runtime
 from researchadapters.fs_vault import iter_vault, on_disk
+from researchcore.answering import Answerer
 from researchcore.eval.hidden_links import hide_links
 from researchcore.eval.questions import (
     apply_reviews,
@@ -18,6 +19,7 @@ from researchcore.eval.questions import (
     require_reviewed,
     review_sample,
 )
+from researchcore.eval.run import Judge, run_evaluation
 from researchcore.eval.snapshot import eligible_notes, require_unchanged
 
 
@@ -94,6 +96,33 @@ def _review(rt: EvalRuntime, args: argparse.Namespace) -> int:
     return 0
 
 
+def _run(rt: EvalRuntime, args: argparse.Namespace) -> int:
+    s, snapshot = rt.settings, args.snapshot
+    questions = rt.sets.load(args.version)
+    run_id = args.run_id or f"{args.version}-{args.mode}-{datetime.datetime.now():%Y%m%d-%H%M%S}"
+    result, rows = run_evaluation(
+        run_id=run_id,
+        manifest=rt.snapshotter.load_manifest(snapshot),
+        current=rt.snapshotter.current(snapshot),
+        set_version=args.version,
+        questions=questions,
+        sample=review_sample(questions, rt.sets.meta(args.version)["seed"]),
+        verdicts=rt.sets.load_verdicts(args.version),
+        retriever=rt.retriever(args.mode),
+        answerer=Answerer(rt.vault_llm(), s.answer_alias),
+        judge=Judge(rt.vault_llm(), s.judge_alias),
+        hidden_links=rt.snapshotter.load_hidden_links(snapshot),
+        notes=_verified_notes(rt, snapshot),
+    )
+    path = rt.results.write(result, rows)
+    status = "valid" if result.valid else f"INVALID ({result.invalid_reason})"
+    print(f"run {run_id}: {result.questions} questions, {status}; results in {path}")
+    for qtype, values in result.per_type.items():
+        print(f"  {qtype}: {values}")
+    print(f"  abstention F1 {result.abstention_f1:.2f}; Recall@10 {result.recall_at_10}")
+    return 0 if result.valid else 1
+
+
 def main(
     argv: list[str] | None = None,
     env: Mapping[str, str] | None = None,
@@ -119,6 +148,11 @@ def main(
     gen.add_argument("--seed", type=int, default=13)
     review = commands.add_parser("review", help="draw the 10%% review sample, then apply your verdicts")
     review.add_argument("--version", required=True)
+    run = commands.add_parser("run", help="answer, judge and score one retrieval mode")
+    run.add_argument("--snapshot", required=True)
+    run.add_argument("--version", required=True)
+    run.add_argument("--mode", default="vector")
+    run.add_argument("--run-id")
     args = parser.parse_args(argv)
     try:
         settings = EvalSettings.from_env(os.environ if env is None else env, repo_root or Path.cwd())
@@ -133,6 +167,7 @@ def main(
             "index": _index,
             "generate": _generate,
             "review": _review,
+            "run": _run,
         }
         return commands_by_name[args.command](runtime, args)
     finally:

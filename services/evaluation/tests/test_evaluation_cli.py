@@ -6,8 +6,10 @@ from evaluation.__main__ import main
 from evaluation.wiring import EvalRuntime
 from researchadapters.fs_sets import FsSets
 from researchadapters.fs_snapshot import FsSnapshotter
+from researchadapters.results_fs import FsResults
 from researchcore.indexing import Indexer
 from researchcore.llm import CloudPolicy, VaultAwareLLM
+from researchcore.retrieval import VectorRetriever
 from researchcore.testing import (
     FakeClock,
     FakeEmbedder,
@@ -31,7 +33,7 @@ def setup(tmp_path):
     repo.mkdir()
     vault_dir.mkdir()
     files = {**ring(), "Private/Secret.md": "# S\nnever copied"}
-    graph = FakeGraphStore()
+    graph, vectors, embedder = FakeGraphStore(), FakeVectorStore(), FakeEmbedder()
 
     def build(settings):
         snap = FsSnapshotter(settings.eval_home, repo / "eval" / "snapshot", forbidden=[repo, vault_dir])
@@ -39,9 +41,7 @@ def setup(tmp_path):
         def eval_indexer(folder):
             from researchadapters.fs_vault import FsVault
 
-            return Indexer(
-                FsVault(folder), graph, FakeVectorStore(), FakeEmbedder(), FakeClock(), IndexPolicy()
-            )
+            return Indexer(FsVault(folder), graph, vectors, embedder, FakeClock(), IndexPolicy())
 
         llm = ScriptedLLM(provider="groq", model="openai/gpt-oss-20b")
         llm.queue(*[json.dumps({"question": f"Q{i}?", "answer": f"A{i}."}) for i in range(200)])
@@ -54,6 +54,8 @@ def setup(tmp_path):
             sets=FsSets(settings.eval_home, repo / "eval" / "sets"),
             vault_llm=lambda: VaultAwareLLM(llm, CloudPolicy(consent=True)),
             coverage=lambda: lambda question: False,
+            retriever=lambda mode: VectorRetriever(vectors, embedder),
+            results=FsResults(settings.eval_home, repo / "eval" / "results"),
         )
 
     env = {"VAULT_PATH": str(vault_dir), "VAULT_EXCLUDE": "Private", "EVAL_HOME": str(tmp_path / "home")}
@@ -125,3 +127,24 @@ def test_req_30_31_generate_review_and_apply_verdicts(setup, capsys):
     meta = json.loads((repo / "eval" / "sets" / "v0.meta.json").read_text(encoding="utf-8"))
     assert code == 0 and meta["kept"] == 19 and meta["reviewed"] == 5  # REQ-31: the wrong one is dropped
     assert not any("Q1?" in p.read_text(encoding="utf-8") for p in (repo / "eval").rglob("*.json"))  # REQ-27
+
+
+def test_run_scores_one_mode_and_flags_a_shared_model_family(setup, capsys):
+    _, _, repo, home, _ = setup
+    _, out = run(setup, ["snapshot", "--date", "20261125"], capsys)
+    snapshot_id = out.split()[1].rstrip(":")
+    for argv in (
+        ["hidden-links", "--snapshot", snapshot_id],
+        ["index", "--snapshot", snapshot_id],
+        ["generate", "--snapshot", snapshot_id, "--version", "v0", "--total", "20"],
+        ["review", "--version", "v0"],
+    ):
+        run(setup, argv, capsys)
+    review = home / "sets" / "v0" / "review.jsonl"
+    rows = [{**json.loads(line), "verdict": "ok"} for line in review.read_text(encoding="utf-8").splitlines()]
+    review.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    code, out = run(setup, ["run", "--snapshot", snapshot_id, "--version", "v0", "--run-id", "r1"], capsys)
+    assert code == 1 and "INVALID" in out and "family" in out  # the fake answers with the generator's family
+    result = json.loads((repo / "eval" / "results" / "r1.json").read_text(encoding="utf-8"))
+    assert result["questions"] == 20 and result["mode"] == "vector" and result["recall_at_10"] is not None
+    assert (home / "runs" / "r1" / "answers.jsonl").exists()

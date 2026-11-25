@@ -44,6 +44,7 @@ class AskAgent:
         self, steps: AskSteps, writer: NoteWriter, checkpointer: BaseCheckpointSaver, output_dir: str
     ):
         self._steps, self._writer, self._output_dir = steps, writer, output_dir
+        self._checkpointer = checkpointer
         self._written: dict[str, str] = {}
         self._graph = self._build(checkpointer)
 
@@ -67,11 +68,29 @@ class AskAgent:
 
     def resume(self, thread_id: str, approved: bool | None = None) -> Outcome:
         """Continue a thread: with a decision at the approval gate, with `None` from the last checkpoint."""
-        if not self._graph.get_state(_config(thread_id)).values:
-            raise ValueError(f"unknown thread {thread_id!r}")
+        self._snapshot(thread_id)
         resume = None if approved is None else Command(resume={"approved": approved})
         self._graph.invoke(resume, _config(thread_id))
         return self._outcome(thread_id)
+
+    def awaiting(self, thread_id: str) -> Outcome | None:
+        """The pending approval of a thread, or `None` if it is mid-run or finished."""
+        return self._outcome(thread_id) if self._snapshot(thread_id).interrupts else None
+
+    def retrieval_mode(self, thread_id: str) -> str:
+        return self._snapshot(thread_id).values["retrieval_mode"]
+
+    def pending(self) -> list[tuple[str, str]]:
+        """(thread id, question) of every thread waiting for approval, from the checkpointer."""
+        ids = dict.fromkeys(c.config["configurable"]["thread_id"] for c in self._checkpointer.list(None))
+        snapshots = {thread_id: self._snapshot(thread_id) for thread_id in ids}
+        return [(i, s.values["question"]) for i, s in snapshots.items() if s.interrupts]
+
+    def _snapshot(self, thread_id: str):
+        snapshot = self._graph.get_state(_config(thread_id))
+        if not snapshot.values:
+            raise ValueError(f"unknown thread {thread_id!r}")
+        return snapshot
 
     def _build(self, checkpointer: BaseCheckpointSaver):
         graph = StateGraph(ResearchState)

@@ -37,5 +37,7 @@ eval-review: ## Draw the 10% review sample of VERSION=<v>, then apply your verdi
 	uv run python -m evaluation review --version $(VERSION)
 eval:        ## Score MODE=vector (default) on SNAPSHOT=<id> and VERSION=<v>
 	uv run python -m evaluation run --snapshot $(SNAPSHOT) --version $(VERSION) --mode $(or $(MODE),vector)
-ask audit:   ## Implemented in later milestones (PLAN.md §13)
+ask:         ## Ask Q="question" [MODE=...]; approve the note in the terminal (needs `make up`)
+	uv run python -m agents ask "$(Q)" $(if $(MODE),--mode $(MODE))
+audit:       ## Implemented in a later milestone (PLAN.md §13)
 	@echo "'$@' arrives in a later milestone — see PLAN.md §13"; exit 1

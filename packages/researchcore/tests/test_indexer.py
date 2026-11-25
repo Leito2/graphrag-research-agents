@@ -11,7 +11,7 @@ def make(files, attachments=None, policy=None):
 
 
 def targets(graph, path):
-    return {(link.kind, link.target) for link in graph.notes[path].links}
+    return {(link.kind, link.target) for link in graph.notes[path].links if link.kind != "excluded"}
 
 
 def test_req_15_full_index_adds_every_eligible_note():

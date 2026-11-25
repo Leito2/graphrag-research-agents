@@ -71,3 +71,8 @@ def test_req_02_link_key_is_lowercase_path_without_extension_plus_basename():
     relative = r.link_key("../15 - MCP/Welcome", source="06/18 - LG/Intro.md")
     assert relative == ("06/15 - mcp/welcome", "welcome")
     assert r.link_key("../../../outside", source="A/B.md") == ("", "outside")      # never escapes the vault
+
+
+def test_req_02_previous_path_to_a_note_that_no_longer_exists_is_a_gap():
+    r = LinkResolver(["Course/Other.md"], previous={"course/old name": "Course/Deleted.md"})
+    assert r.classify("old name") == ("missing", None)

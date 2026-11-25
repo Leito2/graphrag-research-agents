@@ -8,7 +8,7 @@ from researchcore.vault.chunker import Section
 class ResolvedLink:
     """One LINKS_TO / EMBEDS edge. `target` is a path for notes, folders and attachments, and the normalized
     link key for gaps (MissingNote). `target_key`/`target_name` are what the indexer matches to relink."""
-    kind: str                           # "note" | "folder" | "attachment" | "missing"
+    kind: str                           # "note" | "folder" | "attachment" | "missing" | "excluded"
     target: str
     target_key: str
     target_name: str

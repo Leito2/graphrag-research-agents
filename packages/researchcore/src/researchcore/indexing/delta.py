@@ -11,10 +11,10 @@ def resolve_links(parsed: ParsedNote, resolver: LinkResolver) -> tuple[ResolvedL
     links: dict[ResolvedLink, None] = {}              # a dict keeps order and drops identical links
     for link in parsed.links:
         kind, path = resolver.classify(link.target, parsed.path)
-        if kind == "excluded":
-            continue                                   # excluded and private notes are not gaps (REQ-17)
         key, name = resolver.link_key(link.target, parsed.path)
-        target = path if path is not None else (key or name)
+        # Excluded and private notes are not gaps (REQ-17). The link is kept without their path, so it can
+        # be found again when the note stops being excluded.
+        target = (key or name) if path is None or kind == "excluded" else path
         links[ResolvedLink(kind=kind, target=target, target_key=key, target_name=name, alias=link.alias,
                            heading=link.heading, embed=link.embed)] = None
     return tuple(links)

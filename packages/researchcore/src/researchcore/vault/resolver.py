@@ -15,7 +15,8 @@ class LinkResolver:
         self._by_name: dict[str, list[str]] = {}
         for p in sorted(note_paths, key=lambda p: (p.count("/"), p)):   # shortest path wins, like Obsidian
             self._by_name.setdefault(PurePosixPath(p).stem.lower(), []).append(p)
-        self._previous = {self._key(old): new for old, new in (previous or {}).items()}
+        live = set(note_paths)               # a rename target that was deleted later must not resolve
+        self._previous = {self._key(old): new for old, new in (previous or {}).items() if new in live}
         self._previous_by_name: dict[str, str] = {}
         for old in sorted(self._previous, key=lambda k: (k.count("/"), k)):
             self._previous_by_name.setdefault(old.rsplit("/", 1)[-1], self._previous[old])

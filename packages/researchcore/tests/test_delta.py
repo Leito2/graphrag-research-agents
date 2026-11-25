@@ -38,8 +38,9 @@ def test_req_17_links_are_resolved_into_note_folder_attachment_and_gap_targets()
     assert ("missing", "ghost", False) in links                       # the gap key is normalized
 
 
-def test_req_17_links_to_excluded_notes_leave_no_trace():
-    assert all(link.kind != "excluded" and "secret" not in (link.target or "") for link in _graph().links)
+def test_req_17_links_to_excluded_notes_are_kept_without_their_path():
+    excluded = [link for link in _graph().links if link.kind == "excluded"]
+    assert [(link.target, link.target_name) for link in excluded] == [("secret", "secret")]   # no path
 
 
 def test_links_keep_alias_and_heading_and_identical_links_collapse():

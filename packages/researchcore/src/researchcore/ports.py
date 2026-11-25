@@ -173,6 +173,15 @@ class Snapshotter(Protocol):
         ...
 
 
+class NoteWriter(Protocol):
+    """The only write path into the vault: new files inside the research output folder (REQ-12)."""
+
+    def write(self, name: str, text: str) -> str:
+        """Save `text` as a new note called `name` and return the vault-relative POSIX path written. Never
+        overwrites: a taken name gets a numeric suffix (`... (2).md`)."""
+        ...
+
+
 class Clock(Protocol):
     def now(self) -> float:
         """Seconds since the epoch."""

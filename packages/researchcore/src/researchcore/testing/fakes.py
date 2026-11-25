@@ -168,6 +168,22 @@ class FakeClock:
         self._now += seconds
 
 
+class FakeNoteWriter:
+    """Keeps the written notes by file name, with the real writer's numeric-suffix rule."""
+
+    def __init__(self, output_dir: str = "Research"):
+        self.output_dir = output_dir
+        self.notes: dict[str, str] = {}
+
+    def write(self, name: str, text: str) -> str:
+        stem, n, final = name.removesuffix(".md"), 1, name
+        while final in self.notes:
+            n += 1
+            final = f"{stem} ({n}).md"
+        self.notes[final] = text
+        return f"{self.output_dir}/{final}"
+
+
 class ScriptedLLM:
     """Returns queued completions in order (a str becomes a non-degraded answer) and records every call."""
 

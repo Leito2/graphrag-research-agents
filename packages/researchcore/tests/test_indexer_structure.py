@@ -134,3 +134,12 @@ def test_report_lists_gaps_orphans_frontmatter_errors_unreadable_and_freshness()
     assert report.frontmatter_errors == ["Bad.md"] and report.unreadable == ["Broken.md"]
     assert (report.freshness_p50, report.freshness_p95) == (2.0, 4.0)       # seconds 1, 2, 3, 4
     assert report.notes == 4
+
+
+def test_a_fresh_indexer_can_report_problems_found_by_scanning_the_vault():
+    indexer, vault, _, _, _ = make({"Bad.md": "---\nbad: [x\n---\n# Bad", "Broken.md": "x", "Ok.md": "# Ok"})
+    vault.unreadable.add("Broken.md")
+    indexer.full_index()
+    fresh = Indexer(vault, indexer._graph, FakeVectorStore(), FakeEmbedder(), FakeClock(), IndexPolicy())
+    report = fresh.report()                                    # a separate process, like `ingest report`
+    assert report.frontmatter_errors == ["Bad.md"] and report.unreadable == ["Broken.md"]

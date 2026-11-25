@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 PROFILE ?= core
-.PHONY: help doctor setup up down test lint fmt index ask audit eval
+.PHONY: help doctor setup up down test lint fmt index watch report ask audit eval
 
 help:        ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-11s %s\n", $$1, $$2}'
@@ -19,5 +19,11 @@ lint:        ## Lint (ruff + hexagonal import contracts)
 	uv run lint-imports
 fmt:         ## Format
 	uv run ruff format .
-index ask audit eval:   ## Implemented in later milestones (PLAN.md §13)
+index:       ## Index the whole vault once (needs `make up`)
+	uv run python -m ingest full
+watch:       ## Catch up, then keep the index fresh while you edit
+	uv run python -m ingest watch
+report:      ## List unresolved links, orphan notes and problems
+	uv run python -m ingest report
+ask audit eval:   ## Implemented in later milestones (PLAN.md §13)
 	@echo "'$@' arrives in a later milestone — see PLAN.md §13"; exit 1

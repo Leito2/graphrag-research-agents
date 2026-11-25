@@ -80,6 +80,7 @@ class Indexer:
     def report(self, freshness_seconds: list[float] | None = None) -> VaultReport:
         """Gaps, orphans and problems. Freshness comes from `freshness_seconds` (the service's persisted
         history) or, by default, from the changes this indexer applied."""
+        self._ensure_loaded()                      # a fresh process learns the vault's problems by scanning
         samples = sorted(self._freshness if freshness_seconds is None else freshness_seconds)
 
         def percentile(q: float) -> float | None:

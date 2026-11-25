@@ -74,9 +74,7 @@ def test_req_02_delete_turns_incoming_links_into_gaps():
 
 
 def test_req_02_new_note_wins_basename_resolution():
-    files = {"Deep/Course/Neo4j.md": "# Neo4j
-deep", "Src.md": "# Src
-[[Neo4j]]"}
+    files = {"Deep/Course/Neo4j.md": "# Neo4j\ndeep", "Src.md": "# Src\n[[Neo4j]]"}
     indexer, vault, graph, _, _ = make(files)
     indexer.full_index()
     assert targets(graph, "Src.md") == {("note", "Deep/Course/Neo4j.md")}

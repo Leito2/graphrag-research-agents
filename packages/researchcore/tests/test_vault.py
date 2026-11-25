@@ -56,3 +56,11 @@ def test_link_spans_locate_each_wikilink_in_the_original_text_but_not_in_code():
     assert [text[start:end] for start, end, _ in spans] == ["[[Neo4j#Setup|the setup]]", "![[img.png]]"]
     assert [(link.target, link.alias, link.embed) for _, _, link in spans] == [("Neo4j", "the setup", False),
                                                                                ("img.png", None, True)]
+
+
+def test_links_inside_markdown_tables_escape_the_pipe():
+    text = r"| Lesson | Link |" "\n" r"|---|---|" "\n" r"| 1 | [[Course/00 - Welcome\|Welcome]] |" "\n" \
+        r"| 2 | [[Intro#Setup\|setup]] |" "\n"
+    links = parse_note(text, "Index.md").links
+    assert [(link.target, link.heading, link.alias) for link in links] == [
+        ("Course/00 - Welcome", None, "Welcome"), ("Intro", "Setup", "setup")]

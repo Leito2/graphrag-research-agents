@@ -49,7 +49,8 @@ def _mask_code(body: str) -> tuple[str, int]:
 
 
 def _link(match: re.Match) -> Link:
-    target, _, alias = match.group(2).partition("|")
+    # Inside Markdown tables Obsidian escapes the alias pipe: [[Note\|alias]].
+    target, _, alias = match.group(2).replace("\\|", "|").partition("|")
     target, _, heading = target.partition("#")
     return Link(target=target.strip(), heading=heading.strip() or None, alias=alias.strip() or None,
                 embed=match.group(1) == "!")

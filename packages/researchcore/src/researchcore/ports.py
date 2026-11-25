@@ -110,6 +110,33 @@ class LLM(Protocol):
                  max_tokens: int | None = None) -> Completion: ...
 
 
+class GraphQuery(Protocol):
+    """Read-only questions to the structural graph (REQ-40, REQ-46). Every result is bounded."""
+
+    def neighbors(self, notes: list[str], per_note: int, via_tags: bool = False) -> dict[str, list[str]]:
+        """Indexed notes one LINKS_TO hop away (either direction), fewest incoming links first; with
+        `via_tags`, notes sharing a tag fill the rest of the cap."""
+        ...
+
+    def chunks(self, notes: list[str]) -> list[EmbeddedChunk]:
+        """The stored chunks of these notes, with their vectors."""
+        ...
+
+    def backlinks(self, note: str, limit: int) -> list[str]: ...
+
+    def shortest_path(self, source: str, target: str, max_hops: int) -> list[str]:
+        """Note paths from source to target over note-to-note links, or [] when none within max_hops."""
+        ...
+
+    def orphans(self, limit: int) -> list[str]: ...
+
+    def unresolved(self, limit: int) -> list[Gap]: ...
+
+    def central(self, limit: int) -> list[tuple[str, float]]:
+        """Notes by PageRank over note-to-note links, highest first."""
+        ...
+
+
 class Snapshotter(Protocol):
     """Frozen copies of the vault for evaluation, kept outside the repository and the vault (REQ-25)."""
 

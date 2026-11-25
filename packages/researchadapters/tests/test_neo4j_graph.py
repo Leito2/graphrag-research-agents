@@ -18,3 +18,9 @@ def test_text2cypher_guard():
     assert is_read_only("MATCH (n:Note)-[:LINKS_TO]->(m) RETURN n, m LIMIT 25")
     assert not is_read_only("MATCH (n:Note) DETACH DELETE n")
     assert not is_read_only("MATCH (n:Note) RETURN n")          # LIMIT is mandatory
+
+
+def test_req_46_every_graph_tool_query_is_read_only_and_bounded():
+    from researchadapters.neo4j_query import READ_QUERIES
+
+    assert READ_QUERIES and all(is_read_only(query) for query in READ_QUERIES)

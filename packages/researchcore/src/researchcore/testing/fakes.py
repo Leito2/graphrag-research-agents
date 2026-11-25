@@ -174,3 +174,65 @@ class ScriptedLLM:
         return Completion(text=reply, provider=self._provider, model=self._model, degraded=False,
                           prompt_tokens=sum(len(str(m.get("content", "")).split()) for m in messages),
                           completion_tokens=len(reply.split()))
+
+
+class FakeGraphQuery:
+    """GraphQuery over the in-memory graph and vector fakes; PageRank is approximated by incoming links."""
+
+    def __init__(self, graph: FakeGraphStore, vectors: FakeVectorStore):
+        self._graph, self._vectors = graph, vectors
+
+    def _links(self) -> list[tuple[str, str]]:
+        notes = self._graph.notes
+        return [(s, link.target) for s, g in notes.items() for link in g.links
+                if link.kind == "note" and link.target in notes and link.target != s]
+
+    def _incoming(self) -> dict[str, int]:
+        counts = dict.fromkeys(self._graph.notes, 0)
+        for _, target in self._links():
+            counts[target] += 1
+        return counts
+
+    def neighbors(self, notes: list[str], per_note: int, via_tags: bool = False) -> dict[str, list[str]]:
+        links, incoming = self._links(), self._incoming()
+        result = {}
+        for seed in notes:
+            linked = {t for s, t in links if s == seed} | {s for s, t in links if t == seed}
+            ranked = sorted(linked, key=lambda n: (incoming[n], n))
+            if via_tags and seed in self._graph.notes:
+                tags = set(self._graph.notes[seed].tags)
+                shared = {p for p, g in self._graph.notes.items() if p != seed and tags & set(g.tags)}
+                ranked += sorted(shared - set(ranked), key=lambda n: (incoming[n], n))
+            result[seed] = ranked[:per_note]
+        return result
+
+    def chunks(self, notes: list[str]) -> list[EmbeddedChunk]:
+        return [c for c in self._vectors.chunks.values() if c.note_path in notes]
+
+    def backlinks(self, note: str, limit: int) -> list[str]:
+        sources = {s for s, g in self._graph.notes.items() for link in g.links
+                   if link.kind == "note" and link.target == note and s != note}
+        return sorted(sources)[:limit]
+
+    def shortest_path(self, source: str, target: str, max_hops: int) -> list[str]:
+        adjacent: dict[str, set[str]] = {}
+        for s, t in self._links():
+            adjacent.setdefault(s, set()).add(t)
+            adjacent.setdefault(t, set()).add(s)
+        paths = [[source]]
+        for _ in range(max_hops):
+            paths = [path + [n] for path in paths
+                     for n in sorted(adjacent.get(path[-1], ())) if n not in path]
+            if found := [path for path in paths if path[-1] == target]:
+                return found[0]
+        return []
+
+    def orphans(self, limit: int) -> list[str]:
+        return self._graph.orphans()[:limit]
+
+    def unresolved(self, limit: int) -> list[Gap]:
+        return self._graph.gaps()[:limit]
+
+    def central(self, limit: int) -> list[tuple[str, float]]:
+        ranked = sorted(self._incoming().items(), key=lambda item: (-item[1], item[0]))
+        return [(path, float(count)) for path, count in ranked[:limit]]

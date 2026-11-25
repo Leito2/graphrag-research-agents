@@ -14,8 +14,8 @@ _RULES: list[tuple[str, re.Pattern[str], str]] = [
     ("secret", re.compile(r"(?i)\b((?:api[_-]?key|secret|password|passwd|token)\s*[:=]\s*['\"]?)"
                           r"(?!\[)[^\s'\"&]{8,}"), r"\1[SECRET]"),     # (?!\[): already redacted above
     ("email", re.compile(r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b"), "[EMAIL]"),
-    ("phone", re.compile(r"(?<![\w.+-])(?:\+\d{1,3}[\s-]?)?(?:\(?\d{2,4}\)?[\s-])?\d{3,4}[\s-]\d{4}(?![\w-])"),
-     "[PHONE]"),
+    ("phone", re.compile(r"(?<![\w.+-])(?:\+\d{1,3}[\s-]?)?(?:\(?\d{2,4}\)?[\s-])?"
+                         r"\d{3,4}[\s-]\d{4}(?![\w-])"), "[PHONE]"),
 ]
 
 

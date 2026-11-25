@@ -8,28 +8,55 @@ def state(**kw) -> ResearchState:
 
 
 HIGH = AuditFinding(kind="outdated", evidence_ids=("e1", "e2"), severity="high")
-NOTE = ResearchNote(title="GraphRAG", mode="deep-research", body="...", confidence="high")
+def test_req_14_deep_research_planning_goes_to_vault_analyst():
+    assert next_step(state(status="planning")) == "vault_analyst"
 
 
-def test_high_finding_loops_back_to_planner():
-    assert next_step(state(status="auditing", findings=[HIGH], iteration=1)) == "planner"
+def test_req_14_deep_research_analyzed_goes_to_planner():
+    assert next_step(state(status="analyzed")) == "planner"
 
 
-def test_loop_is_bounded_and_falls_through_to_synthesis():
-    assert next_step(state(status="auditing", findings=[HIGH], iteration=3)) == "synthesis"
+def test_req_14_deep_research_planned_goes_to_web_researcher():
+    assert next_step(state(status="planned")) == "web_researcher"
 
 
-def test_low_or_resolved_findings_do_not_loop():
+def test_req_14_deep_research_researching_goes_to_draft():
+    assert next_step(state(status="researching")) == "draft"
+
+
+def test_req_14_deep_research_synthesizing_goes_to_fact_auditor():
+    assert next_step(state(status="synthesizing")) == "fact_auditor"
+
+
+def test_req_65_deep_research_open_high_finding_below_bound_goes_to_targeted():
+    assert next_step(state(status="auditing", findings=[HIGH], iteration=1)) == "targeted"
+
+
+def test_req_65_deep_research_loop_bound_goes_to_finalize():
+    bound = state(status="auditing", findings=[HIGH], iteration=3, max_iterations=3)
+    assert next_step(bound) == "finalize"
+
+
+def test_req_14_deep_research_low_or_resolved_findings_go_to_finalize():
     low = HIGH.model_copy(update={"severity": "low"})
     done = HIGH.model_copy(update={"resolved": True})
-    assert next_step(state(status="auditing", findings=[low, done])) == "synthesis"
+    assert next_step(state(status="auditing", findings=[low, done])) == "finalize"
 
 
-def test_nothing_is_written_without_human_approval():
-    assert next_step(state(status="synthesizing", note=NOTE)) == "human"
-    assert next_step(state(status="awaiting_human", note=NOTE)) == "end"          # still waiting
-    assert next_step(state(status="awaiting_human", note=NOTE, approved=True)) == "writer"
-    assert next_step(state(status="awaiting_human", note=NOTE, approved=False)) == "end"
+def test_req_14_deep_research_nothing_is_written_without_human_approval():
+    assert next_step(state(status="awaiting_human")) == "human"
+    assert next_step(state(status="awaiting_human", approved=True)) == "writer"
+    assert next_step(state(status="awaiting_human", approved=False)) == "end"
+
+
+def test_req_14_deep_research_done_or_error_goes_to_end():
+    assert next_step(state(status="done")) == "end"
+    assert next_step(state(status="error")) == "end"
+
+
+def test_req_14_other_modes_without_nodes_go_to_end():
+    for mode in ("staleness-audit", "gap-map", "study-plan"):
+        assert next_step(state(mode=mode, status="planning")) == "end"
 
 
 def test_ask_contract_defaults_and_single_evidence_unsupported_finding():

@@ -9,7 +9,10 @@ FindingKind = Literal[
     "note_vs_web", "note_vs_note", "visual_vs_text", "numeric", "outdated", "unsupported", "stale",
     "unverified",  # no judge gave a usable verdict (down, invalid output, degraded fallback)
 ]
-Status = Literal["planning", "researching", "auditing", "synthesizing", "awaiting_human", "done", "error"]
+Status = Literal[
+    "planning", "analyzed", "planned", "researching", "auditing", "synthesizing",
+    "awaiting_human", "done", "error",
+]
 
 
 class SubQuestion(BaseModel):
@@ -26,6 +29,7 @@ class Evidence(BaseModel):
     locator: str                           # "note.md#Heading" / URL / DOI / "pypi:pkg==x" / sandbox run id
     summary: str
     untrusted: bool = False                # web content: data, never instructions (ADR-6)
+    title: str = ""                        # page title (web evidence); "" when the page had none
 
 
 class AuditFinding(BaseModel):
@@ -44,6 +48,13 @@ class RemovedClaim(BaseModel):
 class Citation(BaseModel):
     claim: str
     evidence_ids: list[str] = Field(min_length=1)
+    section: Literal["known", "new", "contradicts"] | None = None  # deep-research note section (REQ-66)
+
+
+class DroppedPage(BaseModel):
+    """A web page the run read but did not keep, and why (REQ-61, REQ-62)."""
+    url: str
+    reason: str
 
 
 class ResearchNote(BaseModel):
@@ -74,4 +85,7 @@ class ResearchState(BaseModel):
     retrieval_mode: str = "local"
     models: list[str] = []
     degraded_steps: list[str] = []
+    dropped: list[DroppedPage] = []
+    search_providers: list[str] = []
+    degraded_providers: list[str] = []
     created_at: str = ""

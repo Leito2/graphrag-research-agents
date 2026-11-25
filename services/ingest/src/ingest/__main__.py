@@ -1,4 +1,5 @@
-"""`python -m ingest full | watch | report`: index the vault, keep it fresh, and list what needs attention."""
+"""`python -m ingest full | watch | report | communities`: index the vault, keep it fresh, list problems, and
+refresh the communities of the live index (REQ-56)."""
 import argparse
 import dataclasses
 import json
@@ -13,6 +14,7 @@ from ingest.settings import Settings
 from ingest.watcher import VaultWatcher
 from ingest.wiring import Runtime, build_runtime
 from researchadapters.dotenv import environment
+from researchcore.communities import refresh_summaries
 from researchcore.indexing import IndexReport, VaultEvent, VaultReport
 
 
@@ -78,6 +80,17 @@ def _report(rt: Runtime, args: argparse.Namespace) -> int:
     return 0
 
 
+def _communities(rt: Runtime, args: argparse.Namespace) -> int:
+    store, query, embedder = rt.community_tools()
+    store.compute()
+    report = refresh_summaries(store, query, rt.vault_llm(), embedder, alias=rt.settings.summary_alias)
+    print(
+        f"communities: {len(store.communities())}; summarized {report.summarized}, reused {report.reused}, "
+        f"failed {report.failed}"
+    )
+    return 0 if report.failed == 0 else 1
+
+
 def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None,
          build: Callable[[Settings], Runtime] = build_runtime) -> int:
     parser = argparse.ArgumentParser(prog="ingest", description=__doc__)
@@ -86,15 +99,20 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None,
     commands.add_parser("watch", help="catch up, then keep the index fresh while you edit")
     report = commands.add_parser("report", help="list unresolved links, orphans and problems")
     report.add_argument("--json", metavar="PATH", help="also write the report as JSON (outside the vault)")
+    commands.add_parser("communities", help="compute communities and refresh their summaries (REQ-56)")
     args = parser.parse_args(argv)
     try:
         settings = Settings.from_env(environment(Path(".env"), os.environ) if env is None else env)
     except ValueError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
+    if args.command == "communities" and not settings.gateway_key:
+        print("error: communities calls the LLM gateway: set LLM_GATEWAY_KEY", file=sys.stderr)
+        return 2
     runtime = build(settings)
     try:
-        return {"full": _full, "watch": _watch, "report": _report}[args.command](runtime, args)
+        commands_by_name = {"full": _full, "watch": _watch, "report": _report, "communities": _communities}
+        return commands_by_name[args.command](runtime, args)
     finally:
         runtime.close()
 

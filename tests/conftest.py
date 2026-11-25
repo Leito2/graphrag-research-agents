@@ -8,7 +8,8 @@ import pytest
 def neo4j_conn():
     """Connection settings of the local Neo4j, with the database emptied (nodes and the vector index).
 
-    The index is dropped because its dimension is fixed when it is created and each test picks its own embedder.
+    The index is dropped because its dimension is fixed when it is created, and each test picks its own
+    embedder.
     """
     from neo4j import GraphDatabase
 

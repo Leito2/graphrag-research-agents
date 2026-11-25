@@ -27,7 +27,10 @@ def test_req_02_saved_note_retrievable_within_10s(tmp_path, neo4j_conn, capsys):
     embedder.embed_query("warm up the model")                      # the budget is for a running service
 
     committed = []
-    watcher = VaultWatcher(tmp_path, indexer, on_report=lambda event, report: committed.extend(report.freshness))
+    def record(event, report):
+        committed.extend(report.freshness)
+
+    watcher = VaultWatcher(tmp_path, indexer, on_report=record)
     stop = threading.Event()
     thread = threading.Thread(target=watcher.run, args=(stop,), daemon=True)
     thread.start()

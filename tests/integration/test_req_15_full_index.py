@@ -48,7 +48,7 @@ def test_req_15_full_index_adds_every_eligible_note_to_both_stores(vault_dir, st
     indexer = Indexer(FsVault(vault_dir), graph, vectors, embedder, FakeClock(), IndexPolicy())
     report = indexer.full_index()
     assert report.indexed == 2
-    assert set(graph.note_hashes()) == {"Area/Course/Intro.md", "Area/Graphs.md"}      # the private note is out
+    assert set(graph.note_hashes()) == {"Area/Course/Intro.md", "Area/Graphs.md"}    # the private note is out
 
     assert graph.gaps() == [Gap("ghost", 1)]                       # [[Secret]] is excluded, not a gap
     assert graph.orphans() == []                                   # Intro and Graphs link to each other
@@ -67,7 +67,7 @@ def test_req_15_full_index_adds_every_eligible_note_to_both_stores(vault_dir, st
         stored = driver.execute_query(
             "MATCH (c:Chunk {heading_path: 'Intro > Setup'}) RETURN c.text AS text").records[0]["text"]
     assert stored.endswith("how to set up the thing")
-    top = vectors.search(embedder.embed_query(stored), 1)[0]      # the fake embeds the same text to the same vector
+    top = vectors.search(embedder.embed_query(stored), 1)[0]    # the fake maps the same text to one vector
     assert (top.note_path, top.heading_path) == ("Area/Course/Intro.md", "Intro > Setup")
 
 

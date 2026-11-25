@@ -1,4 +1,5 @@
-"""The `ask` graph (design §5, ADR-026, ADR-027): LangGraph over the core steps, with a human approval gate.
+"""The research graph (design §5, ADR-026, ADR-027, ADR-031): LangGraph over the core steps of `ask` and
+`deep-research`, with a human approval gate.
 
 Nodes are thin: each calls one core step and returns the state update. Every transition goes through the
 deterministic `leader.next_step`, and the checkpointer saves the state after each node, so a resumed thread
@@ -23,8 +24,21 @@ if TYPE_CHECKING:
 
     from researchcore.ports import NoteWriter
     from researchcore.research.ask import AskSteps
+    from researchcore.research.contracts import Mode
+    from researchcore.research.deep import DeepSteps
 
-_ROUTES = ["vault_analyst", "draft", "fact_auditor", "finalize", "human", "writer"]
+_ROUTES = [
+    "vault_analyst",
+    "planner",
+    "web_researcher",
+    "draft",
+    "fact_auditor",
+    "targeted",
+    "finalize",
+    "human",
+    "writer",
+]
+_MODES = ("ask", "deep-research")
 
 
 @dataclass(frozen=True)
@@ -39,11 +53,17 @@ class Outcome:
     degraded_steps: list[str] = field(default_factory=list)
 
 
-class AskAgent:
+class ResearchAgent:
     def __init__(
-        self, steps: AskSteps, writer: NoteWriter, checkpointer: BaseCheckpointSaver, output_dir: str
+        self,
+        steps: AskSteps,
+        writer: NoteWriter,
+        checkpointer: BaseCheckpointSaver,
+        output_dir: str,
+        deep: DeepSteps | None = None,
     ):
-        self._steps, self._writer, self._output_dir = steps, writer, output_dir
+        """`steps` serve `ask`; `deep` serves `deep-research`, which fails to start without it."""
+        self._steps, self._deep, self._writer, self._output_dir = steps, deep, writer, output_dir
         self._checkpointer = checkpointer
         self._written: dict[str, str] = {}
         self._graph = self._build(checkpointer)
@@ -51,14 +71,20 @@ class AskAgent:
     def start(
         self,
         question: str,
+        mode: Mode = "ask",
         retrieval_mode: str = "local",
         max_iterations: int = 2,
         thread_id: str | None = None,
     ) -> Outcome:
         """Run a new thread until it needs approval. Exceptions propagate; the thread stays resumable."""
+        if mode not in _MODES:
+            raise ValueError(f"unknown mode {mode!r}: expected one of {', '.join(_MODES)}")
+        if mode == "deep-research" and self._deep is None:
+            raise ValueError("deep-research needs the web steps (DeepSteps), and this agent has none")
         thread_id = thread_id or uuid.uuid4().hex
         state = ResearchState(
             question=question,
+            mode=mode,
             thread_id=thread_id,
             retrieval_mode=retrieval_mode,
             max_iterations=max_iterations,
@@ -80,6 +106,9 @@ class AskAgent:
     def retrieval_mode(self, thread_id: str) -> str:
         return self._snapshot(thread_id).values["retrieval_mode"]
 
+    def mode(self, thread_id: str) -> str:
+        return self._snapshot(thread_id).values["mode"]
+
     def pending(self) -> list[tuple[str, str]]:
         """(thread id, question) of every thread waiting for approval, from the checkpointer."""
         ids = dict.fromkeys(c.config["configurable"]["thread_id"] for c in self._checkpointer.list(None))
@@ -95,9 +124,12 @@ class AskAgent:
     def _build(self, checkpointer: BaseCheckpointSaver):
         graph = StateGraph(ResearchState)
         graph.add_node("vault_analyst", self._steps.analyst)
-        graph.add_node("draft", self._steps.draft)
-        graph.add_node("fact_auditor", self._steps.audit)
-        graph.add_node("finalize", self._steps.finalize)
+        graph.add_node("planner", lambda state: self._web_steps().planner(state))
+        graph.add_node("web_researcher", lambda state: self._web_steps().web(state))
+        graph.add_node("draft", lambda state: self._steps_of(state).draft(state))
+        graph.add_node("fact_auditor", lambda state: self._steps_of(state).audit(state))
+        graph.add_node("targeted", lambda state: self._web_steps().targeted(state))
+        graph.add_node("finalize", lambda state: self._steps_of(state).finalize(state))
         graph.add_node("human", self._human)
         graph.add_node("writer", self._write)
         targets = {**{name: name for name in _ROUTES}, "end": END}
@@ -105,6 +137,15 @@ class AskAgent:
         for name in _ROUTES:
             graph.add_conditional_edges(name, next_step, targets)
         return graph.compile(checkpointer=checkpointer)
+
+    def _web_steps(self) -> DeepSteps:
+        if self._deep is None:
+            raise ValueError("deep-research needs the web steps (DeepSteps), and this agent has none")
+        return self._deep
+
+    def _steps_of(self, state: ResearchState) -> AskSteps | DeepSteps:
+        """The steps that serve the thread's mode: both have `draft`, `audit` and `finalize`."""
+        return self._web_steps() if state.mode == "deep-research" else self._steps
 
     def _planned(self, state: ResearchState) -> str:
         return f"{self._output_dir}/{filename(_note(state), date_of(state))}"

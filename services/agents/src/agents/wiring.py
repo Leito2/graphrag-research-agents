@@ -6,7 +6,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from agents.graph import AskAgent
+from agents.graph import ResearchAgent
 from agents.settings import AgentSettings
 
 if TYPE_CHECKING:
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 @dataclass
 class AgentRuntime:
-    agent: AskAgent
+    agent: ResearchAgent
     use_mode: Callable[[str], None]  # choose the retrieval mode of the next run (vector|local|...)
     close: Callable[[], None]
 
@@ -92,7 +92,7 @@ def build_agent(settings: AgentSettings, checkpointer: "BaseCheckpointSaver | No
         llm=llm,
     )
     writer = FsNoteWriter(settings.vault_path, settings.output_dir)
-    agent = AskAgent(steps, writer, checkpointer, settings.output_dir)
+    agent = ResearchAgent(steps, writer, checkpointer, settings.output_dir)
 
     def use_mode(mode: str) -> None:
         retriever.name = mode

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -43,8 +44,14 @@ class Answer:
 
 
 class Answerer:
-    def __init__(self, llm: VaultAwareLLM, alias: str):
-        self.llm, self.alias = llm, alias
+    def __init__(
+        self,
+        llm: VaultAwareLLM,
+        alias: str,
+        build: Callable[[str, list[Evidence]], list[dict]] = build_messages,
+    ):
+        """`build` is the prompt builder: `deep-research` brings its own, which labels web blocks."""
+        self.llm, self.alias, self._build = llm, alias, build
 
     def answer(self, question: str, evidence: list[Evidence]) -> Answer:
         if not evidence:
@@ -52,13 +59,18 @@ class Answerer:
         try:
             done = self.llm.complete(
                 self.alias,
-                build_messages(question, evidence),
-                carries_vault_text=True,
-                sources=[e.locator.split("#", 1)[0] for e in evidence],
+                self._build(question, evidence),
+                carries_vault_text=any(e.source == "vault" for e in evidence),
+                sources=[  # vault notes only: a web URL is not a note path
+                    e.locator.split("#", 1)[0]
+                    for e in evidence
+                    if e.source == "vault" and not e.locator.startswith("community:")
+                ],
                 json_schema=SCHEMA,
+                untrusted=any(e.untrusted for e in evidence),
             )
         except LLMOutputError:
-            return Answer(error="invalid_output")             # no valid JSON even after the gateway's repair
+            return Answer(error="invalid_output")  # no valid JSON even after the gateway's repair
         try:
             data = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", done.text.strip()))
             raw_claims = [] if data.get("insufficient_evidence") else list(data.get("claims") or [])

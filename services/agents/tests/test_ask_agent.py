@@ -1,4 +1,4 @@
-"""The `ask` agent through its public seam: `AskAgent.start` / `AskAgent.resume` (design §8)."""
+"""The `ask` agent through its public seam: `ResearchAgent.start` / `ResearchAgent.resume` (design §8)."""
 
 import json
 
@@ -6,7 +6,7 @@ import pytest
 import yaml
 from langgraph.checkpoint.memory import InMemorySaver
 
-from agents.graph import AskAgent
+from agents.graph import ResearchAgent
 from researchcore.answering import Answerer
 from researchcore.indexing import EmbeddedChunk, Hit
 from researchcore.llm import CloudPolicy, VaultAwareLLM
@@ -91,7 +91,7 @@ class World:
             llm=gateway,
         )
         self.writer = FakeNoteWriter("Research")
-        self.agent = AskAgent(steps, self.writer, InMemorySaver(), "Research")
+        self.agent = ResearchAgent(steps, self.writer, InMemorySaver(), "Research")
 
 
 def test_req_48_start_reaches_approval_with_cited_claims():

@@ -2,7 +2,7 @@
 
 The mock cannot produce the JSON the answerer needs (the gateway answers 502 invalid_structured_output), so a
 run through it always reaches the approval gate with "insufficient evidence": that is what the CLI tests
-assert. The planted stale and unsupported claims (REQ-49) run at the `AskAgent` level with real Neo4j
+assert. The planted stale and unsupported claims (REQ-49) run at the `ResearchAgent` level with real Neo4j
 adapters and a scripted model.
 """
 
@@ -19,7 +19,7 @@ import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 
 from agents.__main__ import main
-from agents.graph import AskAgent
+from agents.graph import ResearchAgent
 from agents.wiring import build_agent
 from ingest.wiring import SystemClock
 from researchadapters.e5_embedder import E5Embedder
@@ -184,8 +184,8 @@ def run_planted(vault, conn, embedder, llm, max_iterations):
     )
     try:
         return (
-            AskAgent(steps, FsNoteWriter(vault, OUTPUT), InMemorySaver(), OUTPUT)
-            .start(QUESTION, "local", max_iterations)
+            ResearchAgent(steps, FsNoteWriter(vault, OUTPUT), InMemorySaver(), OUTPUT)
+            .start(QUESTION, retrieval_mode="local", max_iterations=max_iterations)
             .note
         )
     finally:

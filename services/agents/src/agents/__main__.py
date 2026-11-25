@@ -40,7 +40,12 @@ def _ask(rt: AgentRuntime, settings: AgentSettings, args: argparse.Namespace, pr
     print(f"thread: {args.thread_id}", flush=True)
     mode = args.mode or settings.retrieval
     rt.use_mode(mode)
-    outcome = rt.agent.start(args.question, mode, settings.max_iterations, args.thread_id)
+    outcome = rt.agent.start(
+        args.question,
+        retrieval_mode=mode,
+        max_iterations=settings.max_iterations,
+        thread_id=args.thread_id,
+    )
     return _decide(rt, outcome, args, prompt)
 
 

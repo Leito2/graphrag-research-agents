@@ -5,7 +5,7 @@ import json
 from langgraph.checkpoint.memory import InMemorySaver
 
 from agents.__main__ import main
-from agents.graph import AskAgent
+from agents.graph import ResearchAgent
 from agents.settings import AgentSettings
 from agents.wiring import AgentRuntime
 from researchadapters.gateway_llm import GatewayRequestError, GatewayUnavailable
@@ -56,7 +56,7 @@ class Rig:
             FakeClock(1_800_000_000.0),
             llm=gateway,
         )
-        agent = AskAgent(steps, self.writer, self.saver, "Research")
+        agent = ResearchAgent(steps, self.writer, self.saver, "Research")
         return AgentRuntime(agent=agent, use_mode=self.modes.append, close=lambda: None)
 
     def run(self, capsys, *argv, said="n", env=ENV):

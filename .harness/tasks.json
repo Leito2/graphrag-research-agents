@@ -15,7 +15,7 @@
     {
       "id": "GRA-002",
       "title": "M2 \u2014 evaluation harness with known ground truth, and the vector baseline B0",
-      "phase": "design",
+      "phase": "apply",
       "status": "in_progress",
       "spec_dir": ".harness/specs/baseline-eval",
       "mode": "interactive",

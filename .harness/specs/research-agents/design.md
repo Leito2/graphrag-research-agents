@@ -63,7 +63,7 @@ Routing stays pure state inspection (REQ-14). The `deep-research` branch is unch
 - **`draft`:** `answerer.answer(question, evidence)`.
   - The claims become `ResearchNote.citations`: one `Citation(claim, evidence_ids)` per claim.
   - With no claims, the draft says "insufficient evidence" (REQ-05).
-- **`audit`:** `auditor.audit(claims, evidence)` returns findings (§4).
+- **`audit`:** `auditor.audit(claims)` returns findings (§4).
 - **`finalize`** (REQ-51, REQ-52):
   - Removes the claims with open high findings and moves them to `note.removed_claims` with their reason.
   - Sets `confidence`: `degraded` if anything was removed or any call was degraded, otherwise `high`.
@@ -85,7 +85,7 @@ never hold text (REQ-22).
 
 ## 4. Fact-Auditor (REQ-49, ADR-028)
 
-`FactAuditor(graph_query, llm, judge_alias)`, with `audit(claims, evidence) -> list[AuditFinding]`:
+`FactAuditor(graph_query, llm, judge_alias)`, with `audit(claims) -> list[AuditFinding]` (each claim carries its cited evidence):
 
 1. **Stale check:**
    - For vault evidence with a `note#heading` locator, `graph_query.chunks(notes)` returns the current chunks.
@@ -169,7 +169,7 @@ never hold text (REQ-22).
 | Seam | Catches | Misses |
 |---|---|---|
 | `leader.next_step(state)` | every `ask` transition, the loop bound, reject and approve | nothing beyond routing |
-| `FactAuditor.audit(claims, evidence)` (FakeGraphQuery, ScriptedLLM) | stale and unsupported claims, invalid judge output, community evidence | real judge quality |
+| `FactAuditor.audit(claims)` (FakeGraphQuery, ScriptedLLM) | stale and unsupported claims, invalid judge output, community evidence | real judge quality |
 | `AskAgent.start(question)` / `resume(thread_id, decision)` in `services/agents`: the compiled graph with fakes and `InMemorySaver` | the whole loop: REQ-48 – REQ-54, degraded marking, no repeated steps after resume, gateway failure keeping the thread | Postgres serialization (integration) |
 | `FsNoteWriter.write(name, text)` (temporary directory) | traversal, symlinks and junctions, exclusive create, suffixes, untouched vault | — |
 | `agents.__main__.main(argv, env, build, prompt)` | preview, approve and reject prompts, exit codes, `pending` | — |

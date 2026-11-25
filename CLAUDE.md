@@ -18,7 +18,7 @@ uv run lint-imports                   # hexagonal import contracts
 uv run ruff check .                   # make lint (also runs lint-imports; CI runs ruff, lint-imports, pytest)
 uv run ruff format .                  # make fmt
 python scripts/doctor.py              # make doctor — prerequisite check
-docker compose --profile core up -d   # make up PROFILE=core|full — Neo4j, Qdrant, Postgres, Redis, SearXNG, llm-gateway
+docker compose --profile core up -d   # make up PROFILE=core|full — Neo4j, Postgres, Redis, SearXNG, llm-gateway
 ```
 
 `make index|ask|audit|eval` are placeholders that fail until later milestones (PLAN §13). Ruff line length is 110.

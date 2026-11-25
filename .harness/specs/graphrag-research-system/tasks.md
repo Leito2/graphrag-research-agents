@@ -9,7 +9,7 @@
   with the path instead of widening the task.
 - Diff under 400 lines (the estimates below include tests). `requirements.md` is never edited during apply.
 - Done means all three pass: `uv run pytest -q`, `uv run ruff check .`, `uv run lint-imports`. Docker tasks also
-  pass `uv run pytest -m integration` with `docker compose up -d neo4j qdrant` running.
+  pass `uv run pytest -m integration` with `docker compose up -d neo4j` running.
 - Each task ends with a result contract, and the supervisor approves the commit.
 
 Paths are shortened: `core/` = `packages/researchcore/src/researchcore/`, `core-tests/` =
@@ -110,20 +110,22 @@ Files:
   and `test_req_17_orphans_listed`.
 - `docker-compose.yml` (M): pin the `neo4j` image to an exact version.
 
-### T7 · Qdrant adapter, e5 embedder, VectorStore contract
+### T7 · Neo4j vector adapter, e5 embedder, VectorStore contract (ADR-016)
 **REQ:** 02 (retrievable) · **Docker:** yes · **Estimate:** ~330
 
 Files:
-- `adapters/qdrant_vectors.py` (A): `QdrantVectorStore` (UUID5 point ids, `note_path` payload index,
-  delete-by-note with `except_hash`).
+- `adapters/neo4j_vectors.py` (A): `Neo4jVectorStore` (`Chunk.embedding`, vector index `chunk_embedding`,
+  delete-by-note with `except_hash`); the index statement goes into `constraints_cypher()` and
+  `infra/neo4j/constraints.cypher` (M). Verify the open points in `design-amendment-adr-016.md`.
 - `adapters/e5_embedder.py` (A): `E5Embedder` per design §8 (fastembed custom model, `passage: ` and `query: `
   prefixes); falls back to `onnxruntime` and `tokenizers` only if the custom model fails to load.
-- `packages/researchadapters/pyproject.toml` (M): `qdrant-client`, `fastembed`.
+- `packages/researchadapters/pyproject.toml` (M): `fastembed`.
 - `tests/contract/test_vector_store_contract.py` (A): parametrized over `FakeVectorStore` and
-  `QdrantVectorStore`.
+  `Neo4jVectorStore`.
 - `adapters-tests/test_e5_embedder.py` (A, `integration`): dimension 384, prefixes applied, a Spanish and an
   English paraphrase rank above an unrelated text, and peak process memory written to the test output.
-- `docker-compose.yml` (M): pin the `qdrant` image.
+- `docker-compose.yml` (M): move `qdrant` out of `core` into its own `qdrant` profile.
+- `.env.example` (M): drop `QDRANT_URL`.
 
 ### T8 · The `ingest` service
 **REQ:** 02 (watcher), 16 (configuration) · **Docker:** to run end to end · **Estimate:** ~380
@@ -146,7 +148,7 @@ compared against PLAN §3.5 (991 notes, 4,482 links).
 **REQ:** 02 (10-second bound), 15 (end to end) · **Docker:** yes · **Estimate:** ~220
 
 Files:
-- `.github/workflows/ci.yml` (M): `integration` job with Neo4j and Qdrant service containers running
+- `.github/workflows/ci.yml` (M): `integration` job with a Neo4j service container running
   `pytest -m integration`; the unit job enforces coverage of at least 80% on `packages/` and `services/`.
 - `tests/integration/test_req_02_freshness.py` (A): `test_req_02_saved_note_retrievable_within_10s`, a real
   watcher on a temp vault.

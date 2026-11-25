@@ -1,12 +1,12 @@
 # Design — GRA-001 (M1): vault indexing
 
 **Inputs:** `proposal.md`, `requirements.md` (spec gate approved 2026-10-08). **Covers:** REQ-02, REQ-15 – REQ-20.
-**Architecture:** hexagonal (ADR-012). New decisions are recorded as ADR-013 – ADR-015 (design gate approved
-2026-10-08).
+**Architecture:** hexagonal (ADR-012). New decisions are recorded as ADR-013 – ADR-016 (design gate approved
+2026-10-08; ADR-016 amendment approved 2026-11-24, see `design-amendment-adr-016.md`).
 
 ## 1. Scope
 
-In scope: heading-aware chunking, local embeddings, the structural graph in Neo4j, chunk vectors in Qdrant, a live
+In scope: heading-aware chunking, local embeddings, the structural graph in Neo4j, chunk vectors in Neo4j's vector index (ADR-016), a live
 watcher with incremental updates, startup reconciliation, the gaps/orphans report and freshness measurement.
 
 Out of scope, and why:
@@ -21,7 +21,7 @@ Out of scope, and why:
                 driving side                         core (researchcore)                     driven side
  watchdog observer ─► services/ingest ──calls──► indexing.Indexer ──ports──► VaultReader  ◄─ researchadapters.fs_vault
  CLI (full/watch/report) ┘   (composition root)   vault.parser / resolver     GraphStore   ◄─ researchadapters.neo4j_graph
-                                                  vault.chunker / policy      VectorStore  ◄─ researchadapters.qdrant_vectors
+                                                  vault.chunker / policy      VectorStore  ◄─ researchadapters.neo4j_vectors 
                                                   indexing.delta (pure)       Embedder     ◄─ researchadapters.e5_embedder
                                                                               Clock        ◄─ system clock (fake in tests)
 ```
@@ -42,7 +42,7 @@ indexing requirement except the 10-second bound is unit-tested with in-memory fa
 | | `indexer.py` | `Indexer.full_index()`, `apply(event)`, `reconcile()`, `report()`. |
 | `researchcore/ports.py` | | Adds `GraphStore`, `VectorStore`, `Embedder`, `Clock` (§4). |
 | `researchcore/graph/schema.py` | | `LINKS_TO` may also target `Folder` (11% of the vault's links, PLAN §3.5). |
-| `researchadapters/` | `neo4j_graph.py`, `qdrant_vectors.py`, `e5_embedder.py` | Real adapters (§5, §8). `fs_vault` gains `mtime(path)`. |
+| `researchadapters/` | `neo4j_graph.py`, `neo4j_vectors.py`, `e5_embedder.py` | Real adapters (§5, §8). `fs_vault` gains `mtime(path)`. |
 | `services/ingest/` (new package `ingest`) | `__main__.py`, `watcher.py`, `settings.py` | CLI `python -m ingest` with `full`, `watch` and `report`, debounced observer, env settings. `make index` runs `full`. |
 
 `import-linter` gets a third contract: `researchcore` and `researchadapters` may not import `ingest`.
@@ -87,9 +87,10 @@ class Embedder(Protocol):
 - Writes use `UNWIND` batches (500 notes per transaction in a full index). `MissingNote`s left without incoming
   links are deleted at the end of each transaction.
 
-**Qdrant:** collection `chunks`, cosine distance, `dim` from the embedder. Point id = UUID5 of the chunk id.
-Payload: `note_path`, `section_id`, `heading_path`, `hash`, with a payload index on `note_path` for
-delete-by-note.
+**Vectors (ADR-016):** `Chunk.embedding` (`dim` from the embedder) with the native vector index
+`chunk_embedding` (cosine), created by `constraints_cypher()`. Queries use `db.index.vector.queryNodes`.
+Delete-by-note matches the chunks of the note (`note_path`) and removes their embeddings, keeping those whose
+`hash` equals `except_hash`.
 
 ## 6. Flows
 
@@ -152,7 +153,7 @@ the default.
 ## 9. Where the watcher runs (ADR-013)
 The vault lives on the Windows filesystem. File-change notifications from a Windows bind mount do not reliably
 reach Linux containers, so the default is to run `ingest` **on the host** (`uv run python -m ingest watch`), using
-watchdog's native observer and the Dockerized Neo4j and Qdrant through `localhost`. The same package also runs in a
+watchdog's native observer and the Dockerized Neo4j through `localhost`. The same package also runs in a
 container: on a Linux host the native observer works there, and `INGEST_OBSERVER=polling` covers bind mounts
 without notifications. On the host, read-only access is enforced by code: ingest only reads through `VaultReader`,
 which has no write method.
@@ -165,9 +166,9 @@ two upserts < 0.5 s, about 2 s against the 10-second requirement. Large notes ar
 p95.
 
 ## 11. Configuration
-Existing: `VAULT_PATH`, `VAULT_EXCLUDE`, `RESEARCH_OUTPUT_DIR`, `NEO4J_*`, `QDRANT_URL`. New in `.env.example`:
+Existing: `VAULT_PATH`, `VAULT_EXCLUDE`, `RESEARCH_OUTPUT_DIR`, `NEO4J_*`. New in `.env.example`:
 `INDEX_RESEARCH_OUTPUT=false` (REQ-16), `PRIVATE_TAG=private`, `INGEST_OBSERVER=native|polling`,
-`EMBEDDING_MODEL=intfloat/multilingual-e5-small`. The `neo4j` and `qdrant` images get pinned to exact versions in
+`EMBEDDING_MODEL=intfloat/multilingual-e5-small`. The `neo4j` image gets pinned to an exact version in
 this task (`docker-compose.yml` already flags it).
 
 ## 12. Alternatives considered
@@ -175,7 +176,7 @@ this task (`docker-compose.yml` already flags it).
 | Decision | Chosen | Rejected and why |
 |---|---|---|
 | Watcher runtime (ADR-013) | Host process with the native observer; polling as an opt-in | **Container with native observer:** events from Windows bind mounts are unreliable. **Polling by default:** stat-scanning about 1,000 files over the mount every cycle costs CPU and latency against the 10 s budget. **Obsidian plugin pushing events:** ties indexing to Obsidian running and adds a TypeScript codebase. |
-| Vector store | Qdrant behind `VectorStore` (ADR-INH-004) | **Neo4j's native vector index only:** one store would remove the dual-write problem, but M4's hybrid search needs Qdrant's sparse and dense fusion. The port keeps this swap to one adapter if M4 changes course. |
+| Vector store | Neo4j's native vector index behind `VectorStore` (ADR-016) | **Qdrant (ADR-INH-004, the original choice):** a second service, dual writes and a cross-store join for B2, all for M4's hybrid search, which is outside the MVP. It returns as one adapter behind the same port if M4 needs it. **ChromaDB:** no graph join either; kept for tests and the no-Docker mode. |
 | Store consistency (ADR-014) | Ordered writes + `Note.hash` commit marker + reconcile | **Outbox table:** needs a third store or Neo4j-side queue for a single-user tool. **Writing the graph first:** a crash would mark a note current while its vectors are missing, which is invisible to reconcile. |
 | Embedding model (ADR-015) | multilingual-e5-small via its ONNX export | **multilingual-e5-large:** 2.24 GB. **paraphrase-multilingual-MiniLM-L12-v2** (built into fastembed, 0.22 GB): the fallback if e5-small misbehaves, but it departs from the accepted ADR-INH-005. **bge-small-en-v1.5:** English only, and the vault mixes English and Spanish; kept as an M2 comparison. |
 | Rename handling | Previous-path map in the resolver | **Re-resolve from link text only:** links not rewritten by Obsidian would turn into gaps, breaking REQ-02. **Rewrite the linking notes:** violates the read-only vault (REQ-12). |
@@ -185,7 +186,7 @@ this task (`docker-compose.yml` already flags it).
 | REQ | Test (planned) | Level |
 |---|---|---|
 | 02 | `test_req_02_modified_note_updates_chunks_and_links`, `_rename_keeps_incoming_links`, `_delete_turns_incoming_links_into_gaps`, `_new_note_wins_basename_resolution` | unit (fakes) |
-| 02 | `test_req_02_saved_note_retrievable_within_10s` | integration (watcher + Neo4j + Qdrant) |
+| 02 | `test_req_02_saved_note_retrievable_within_10s` | integration (watcher + Neo4j) |
 | 15 | `test_req_15_full_index_adds_every_eligible_note` | unit + integration |
 | 16 | `test_req_16_excluded_folders_private_tag_and_output_folder_skipped`, `_note_becoming_private_is_removed` | unit |
 | 17 | `test_req_17_unresolved_links_become_gaps`, `_orphans_listed` | contract (fake and Neo4j run the same test) |
@@ -193,7 +194,7 @@ this task (`docker-compose.yml` already flags it).
 | 19 | `test_req_19_unchanged_content_is_not_reembedded`, `_relink_does_not_reembed` | unit (embedder call count) |
 | 20 | `test_req_20_freshness_recorded_per_change` | unit (fake clock) |
 
-CI gains an `integration` job with Neo4j and Qdrant service containers running `pytest -m integration`. The
+CI gains an `integration` job with a Neo4j service container running `pytest -m integration`. The
 `tests/contract` suite runs each port test against the fake and the real adapter, so the fakes cannot drift.
 
 ## 14. Risks and open questions

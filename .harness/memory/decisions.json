@@ -167,6 +167,13 @@
       "status": "accepted",
       "date": "2026-10-08",
       "source": ".harness/specs/graphrag-research-system/design.md"
+    },
+    {
+      "id": "ADR-016",
+      "title": "MVP stores chunk vectors in Neo4j's native vector index behind VectorStore; Qdrant (ADR-INH-004) returns after the MVP",
+      "status": "accepted",
+      "date": "2026-11-24",
+      "source": ".harness/specs/graphrag-research-system/design-amendment-adr-016.md"
     }
   ]
 }

@@ -213,28 +213,28 @@
     {
       "id": "ADR-022",
       "title": "Local mode: one hop over LINKS_TO both ways between indexed notes, capped per seed (hubs last), re-ranked with stored e5 vectors",
-      "status": "proposed",
+      "status": "accepted",
       "date": "2026-11-25",
       "source": ".harness/specs/graphrag-retrieval/design.md"
     },
     {
       "id": "ADR-023",
       "title": "Communities in Neo4j: GDS Leiden (final level, seeded) writes Note.community; Community nodes hold summary, members hash and vector",
-      "status": "proposed",
+      "status": "accepted",
       "date": "2026-11-25",
       "source": ".harness/specs/graphrag-retrieval/design.md"
     },
     {
       "id": "ADR-024",
       "title": "Global mode maps only the top 8 communities by summary similarity, then reduces with the shared Answerer",
-      "status": "proposed",
+      "status": "accepted",
       "date": "2026-11-25",
       "source": ".harness/specs/graphrag-retrieval/design.md"
     },
     {
       "id": "ADR-025",
       "title": "GDS plugin in every Neo4j that runs Leiden (main, test, eval, CI); GDS contract tests skip without it",
-      "status": "proposed",
+      "status": "accepted",
       "date": "2026-11-25",
       "source": ".harness/specs/graphrag-retrieval/design.md"
     }

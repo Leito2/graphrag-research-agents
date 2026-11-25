@@ -54,6 +54,13 @@ Microsoft GraphRAG and LightRAG (M8); Presidio (after the MVP, decision Q26 — 
    different family is `fast` (gpt-oss-20b on Groq), which is a smaller model. Accepting `fast` as the generator
    keeps decision Q14 ("a different model generates"). It may produce easier questions; the 10% review measures that.
 
+## Spec gate (approved 2026-11-25)
+1. REQ-21 stays as written. The MVP meets it with a light local redactor: emails, phone numbers, URLs that carry
+   tokens, and API-key-like strings. Presidio comes after the MVP as an improvement.
+2. A local-only alias `smart_local` (Ollama, then mock) is added to P0 and allowed for `agents-p4`. With consent
+   off, every call that carries vault text uses it.
+3. Questions are generated with `fast` (gpt-oss-20b, a different family from Gemma 4 in `smart`).
+
 ## Risks
 - Question quality: generated questions can be ambiguous or leak their answer. Mitigated by the stratified review
   and the published rejection rate.

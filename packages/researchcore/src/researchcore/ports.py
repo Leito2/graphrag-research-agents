@@ -6,6 +6,7 @@ Clock (M1), LLM (M2), NoteWriter (M5), WebSearch and ScholarSearch (M6), Sandbox
 from dataclasses import dataclass
 from typing import Protocol
 
+from researchcore.communities import Community
 from researchcore.eval.snapshot import Manifest
 from researchcore.indexing.model import EmbeddedChunk, Gap, Hit, NoteGraph, ResolvedLink
 
@@ -134,6 +135,29 @@ class GraphQuery(Protocol):
 
     def central(self, limit: int) -> list[tuple[str, float]]:
         """Notes by PageRank over note-to-note links, highest first."""
+        ...
+
+
+class CommunityStore(Protocol):
+    """Communities of notes over note-to-note links, with their summaries (REQ-42, REQ-43, ADR-023)."""
+
+    def compute(self, seed: int = 42) -> str:
+        """Recompute the communities (seeded); return the index fingerprint they were computed on.
+        Summaries carry over only to communities whose members and contents are unchanged."""
+        ...
+
+    def communities(self) -> list[Community]: ...
+
+    def save_summary(
+        self, community_id: str, summary: str, members_hash: str, vector: list[float]
+    ) -> None: ...
+
+    def fingerprint(self) -> str:
+        """The fingerprint of the index as it is now."""
+        ...
+
+    def computed_fingerprint(self) -> str | None:
+        """The fingerprint the stored communities were computed on, or None if never computed."""
         ...
 
 

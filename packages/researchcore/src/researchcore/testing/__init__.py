@@ -3,6 +3,7 @@ real adapters, which keeps the fakes from drifting."""
 
 from researchcore.testing.fakes import (
     FakeClock,
+    FakeCommunityStore,
     FakeEmbedder,
     FakeGraphQuery,
     FakeGraphStore,
@@ -13,6 +14,7 @@ from researchcore.testing.fakes import (
 
 __all__ = [
     "FakeClock",
+    "FakeCommunityStore",
     "FakeEmbedder",
     "FakeGraphQuery",
     "FakeGraphStore",

@@ -1,8 +1,10 @@
 """In-memory implementations of the ports, with the same observable behavior as the real adapters."""
+
 import hashlib
 import math
 from dataclasses import replace
 
+from researchcore.communities import Community, fingerprint, members_hash
 from researchcore.indexing.model import EmbeddedChunk, Gap, Hit, NoteGraph, ResolvedLink
 from researchcore.ports import Completion
 from researchcore.vault.resolver import note_key
@@ -61,11 +63,17 @@ class FakeGraphStore:
     def delete_note(self, path: str) -> None:
         self.notes.pop(path, None)
         self._previous = {key: target for key, target in self._previous.items() if target != path}
-        for source, g in self.notes.items():              # links to the deleted note become gaps, keys kept
+        for source, g in self.notes.items():  # links to the deleted note become gaps, keys kept
             if any(link.kind == "note" and link.target == path for link in g.links):
-                self.notes[source] = replace(g, links=tuple(
-                    replace(link, kind="missing", target=link.target_key or link.target_name)
-                    if link.kind == "note" and link.target == path else link for link in g.links))
+                self.notes[source] = replace(
+                    g,
+                    links=tuple(
+                        replace(link, kind="missing", target=link.target_key or link.target_name)
+                        if link.kind == "note" and link.target == path
+                        else link
+                        for link in g.links
+                    ),
+                )
 
     def record_move(self, old: str, new: str) -> None:
         for key, target in self._previous.items():
@@ -74,8 +82,11 @@ class FakeGraphStore:
         self._previous[note_key(old)] = new
 
     def sources_linking(self, keys: set[str], names: set[str]) -> set[str]:
-        return {path for path, g in self.notes.items()
-                if any(link.target_key in keys or link.target_name in names for link in g.links)}
+        return {
+            path
+            for path, g in self.notes.items()
+            if any(link.target_key in keys or link.target_name in names for link in g.links)
+        }
 
     def gaps(self) -> list[Gap]:
         counts: dict[str, int] = {}
@@ -86,8 +97,12 @@ class FakeGraphStore:
         return sorted((Gap(t, c) for t, c in counts.items()), key=lambda gap: (-gap.count, gap.target))
 
     def orphans(self) -> list[str]:
-        linked = {link.target for g in self.notes.values() for link in g.links
-                  if link.kind == "note" and link.target != g.path}
+        linked = {
+            link.target
+            for g in self.notes.values()
+            for link in g.links
+            if link.kind == "note" and link.target != g.path
+        }
         return sorted(set(self.notes) - linked)
 
 
@@ -104,8 +119,11 @@ class FakeVectorStore:
             self.chunks[chunk.id] = chunk
 
     def delete_note(self, path: str, except_hash: str | None = None) -> None:
-        self.chunks = {cid: c for cid, c in self.chunks.items()
-                       if c.note_path != path or (except_hash is not None and c.hash == except_hash)}
+        self.chunks = {
+            cid: c
+            for cid, c in self.chunks.items()
+            if c.note_path != path or (except_hash is not None and c.hash == except_hash)
+        }
 
     def search(self, vector: list[float], k: int) -> list[Hit]:
         def cosine(a: tuple[float, ...]) -> float:
@@ -119,6 +137,7 @@ class FakeVectorStore:
 
 class FakeEmbedder:
     """Deterministic vectors from the text hash; `passages_embedded` counts the work (REQ-19)."""
+
     dim = 8
 
     def __init__(self) -> None:
@@ -160,10 +179,17 @@ class ScriptedLLM:
     def queue(self, *replies: str | Completion) -> None:
         self._replies.extend(replies)
 
-    def complete(self, alias: str, messages: list[dict], *, json_schema: dict | None = None,
-                 max_tokens: int | None = None) -> Completion:
-        self.calls.append({"alias": alias, "messages": messages, "json_schema": json_schema,
-                           "max_tokens": max_tokens})
+    def complete(
+        self,
+        alias: str,
+        messages: list[dict],
+        *,
+        json_schema: dict | None = None,
+        max_tokens: int | None = None,
+    ) -> Completion:
+        self.calls.append(
+            {"alias": alias, "messages": messages, "json_schema": json_schema, "max_tokens": max_tokens}
+        )
         if not self._replies:
             raise AssertionError(f"ScriptedLLM has no reply queued for alias {alias!r}")
         reply = self._replies.pop(0)
@@ -171,9 +197,14 @@ class ScriptedLLM:
             raise reply
         if isinstance(reply, Completion):
             return reply
-        return Completion(text=reply, provider=self._provider, model=self._model, degraded=False,
-                          prompt_tokens=sum(len(str(m.get("content", "")).split()) for m in messages),
-                          completion_tokens=len(reply.split()))
+        return Completion(
+            text=reply,
+            provider=self._provider,
+            model=self._model,
+            degraded=False,
+            prompt_tokens=sum(len(str(m.get("content", "")).split()) for m in messages),
+            completion_tokens=len(reply.split()),
+        )
 
 
 class FakeGraphQuery:
@@ -184,8 +215,12 @@ class FakeGraphQuery:
 
     def _links(self) -> list[tuple[str, str]]:
         notes = self._graph.notes
-        return [(s, link.target) for s, g in notes.items() for link in g.links
-                if link.kind == "note" and link.target in notes and link.target != s]
+        return [
+            (s, link.target)
+            for s, g in notes.items()
+            for link in g.links
+            if link.kind == "note" and link.target in notes and link.target != s
+        ]
 
     def _incoming(self) -> dict[str, int]:
         counts = dict.fromkeys(self._graph.notes, 0)
@@ -210,8 +245,12 @@ class FakeGraphQuery:
         return [c for c in self._vectors.chunks.values() if c.note_path in notes]
 
     def backlinks(self, note: str, limit: int) -> list[str]:
-        sources = {s for s, g in self._graph.notes.items() for link in g.links
-                   if link.kind == "note" and link.target == note and s != note}
+        sources = {
+            s
+            for s, g in self._graph.notes.items()
+            for link in g.links
+            if link.kind == "note" and link.target == note and s != note
+        }
         return sorted(sources)[:limit]
 
     def shortest_path(self, source: str, target: str, max_hops: int) -> list[str]:
@@ -221,8 +260,9 @@ class FakeGraphQuery:
             adjacent.setdefault(t, set()).add(s)
         paths = [[source]]
         for _ in range(max_hops):
-            paths = [path + [n] for path in paths
-                     for n in sorted(adjacent.get(path[-1], ())) if n not in path]
+            paths = [
+                path + [n] for path in paths for n in sorted(adjacent.get(path[-1], ())) if n not in path
+            ]
             if found := [path for path in paths if path[-1] == target]:
                 return found[0]
         return []
@@ -236,3 +276,68 @@ class FakeGraphQuery:
     def central(self, limit: int) -> list[tuple[str, float]]:
         ranked = sorted(self._incoming().items(), key=lambda item: (-item[1], item[0]))
         return [(path, float(count)) for path, count in ranked[:limit]]
+
+
+class FakeCommunityStore:
+    """Connected components of note-to-note links stand in for Leiden: same contract, simpler partition."""
+
+    def __init__(self, graph: FakeGraphStore):
+        self._graph = graph
+        self._communities: list[Community] = []
+        self._computed: str | None = None
+
+    def fingerprint(self) -> str:
+        return fingerprint(self._graph.note_hashes())
+
+    def computed_fingerprint(self) -> str | None:
+        return self._computed
+
+    def compute(self, seed: int = 42) -> str:
+        notes = self._graph.notes
+        adjacent: dict[str, set[str]] = {}
+        for source, g in notes.items():
+            for link in g.links:
+                if link.kind == "note" and link.target in notes and link.target != source:
+                    adjacent.setdefault(source, set()).add(link.target)
+                    adjacent.setdefault(link.target, set()).add(source)
+        seen: set[str] = set()
+        groups = []
+        for start in sorted(adjacent):
+            if start in seen:
+                continue
+            group, stack = set(), [start]
+            while stack:
+                node = stack.pop()
+                if node not in group:
+                    group.add(node)
+                    stack.extend(adjacent[node] - group)
+            seen |= group
+            groups.append(tuple(sorted(group)))
+        previous = {c.members_hash: c for c in self._communities if c.summary_is_current}
+        self._communities = []
+        for i, members in enumerate(sorted(groups)):
+            digest = members_hash({p: notes[p].hash for p in members})
+            old = previous.get(digest)
+            self._communities.append(
+                Community(
+                    f"c{i}",
+                    members,
+                    digest,
+                    old and old.summary,
+                    old and old.summary_hash,
+                    old and old.vector,
+                )
+            )
+        self._computed = self.fingerprint()
+        return self._computed
+
+    def communities(self) -> list[Community]:
+        return list(self._communities)
+
+    def save_summary(self, community_id: str, summary: str, members_hash: str, vector: list[float]) -> None:
+        self._communities = [
+            replace(c, summary=summary, summary_hash=members_hash, vector=tuple(vector))
+            if c.id == community_id
+            else c
+            for c in self._communities
+        ]

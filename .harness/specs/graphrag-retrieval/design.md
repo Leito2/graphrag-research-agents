@@ -45,8 +45,8 @@ The fakes extend `FakeGraphStore` and `FakeVectorStore`. Both ports get contract
 1. Seeds are the top-k chunks of B0 (`k = 8`). The seed notes are their distinct notes.
 2. `neighbors(seed_notes, per_note = 5)` returns notes linked by `LINKS_TO` in either direction, between two
    `Note` nodes with a hash (REQ-40: never `Folder`, `MissingNote` or excluded links).
-   - If a seed has more neighbors than the cap, the ones with the most incoming links come first, so hubs do not
-     crowd out specific notes.
+   - If a seed has more neighbors than the cap, the ones with the fewest incoming links come first, so hubs
+     (index and overview notes) do not crowd out specific notes.
    - With `via_tags` (REQ-41, mode `local+tags`), notes that share a tag fill the rest of the same cap.
 3. The candidates are the seed chunks plus `chunks(neighbors)`. They are re-ranked by the cosine between the query
    vector (embedded once) and each stored chunk vector (spec gate decision 1). The top k become the Evidence.

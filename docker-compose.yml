@@ -20,6 +20,7 @@ services:
     image: neo4j:2026.10.2-community
     environment:
       NEO4J_AUTH: neo4j/research-dev-only
+      NEO4J_PLUGINS: '["graph-data-science"]'   # Leiden and PageRank (ADR-025)
       NEO4J_server_memory_heap_max__size: 256m
       NEO4J_server_memory_pagecache_size: 128m
     ports: ["7688:7687"]
@@ -30,6 +31,7 @@ services:
     image: neo4j:2026.10.2-community
     environment:
       NEO4J_AUTH: neo4j/research-dev-only
+      NEO4J_PLUGINS: '["graph-data-science"]'   # Leiden and PageRank (ADR-025)
       NEO4J_server_memory_heap_max__size: 512m
       NEO4J_server_memory_pagecache_size: 512m
     ports: ["7689:7687"]

@@ -35,7 +35,27 @@ EARS coverage of the GRA-001 scope (REQ-02, 15–20): 100%. Every `REQ-xx` has a
 
 ## Real vault (M1 acceptance: "vault indexed; freshness measured; gaps and orphans listed")
 
-REAL_VAULT_RESULTS
+Measured on 2026-11-25 on the user's vault (`SW-ML-AI Engineering`), Windows 11, 8 cores, Neo4j 2026.10.2 in
+Docker, multilingual-e5-small fp32 on CPU.
+
+| Measure | Result |
+|---|---|
+| Notes indexed | **1001** (0 frontmatter errors, 0 unreadable files) |
+| Chunks embedded | **21,210**, every one with its vector in Neo4j (graph and vector store agree, ADR-016) |
+| First full index | about 80 minutes of embedding in total, over three runs: two were stopped to fix bugs, and each run resumed from the committed notes |
+| Embedding throughput | about 4.4 chunks/s with real chunks, about 9–10 chunks/s on uniform 1,400-character chunks (CPU-bound; Neo4j idle) |
+| Re-index with nothing changed | **18 s** (1001 unchanged, 0 embedded: REQ-19 at full scale) |
+| Unresolved links | **157 targets / 241 links** (493 / 764 before the table-pipe fix below) |
+| Orphan notes | **122** |
+| Saved note retrievable | **1.78 s** (integration test, budget 10 s) |
+| Neo4j memory with the full index | about 1.0 GiB of its 1.37 GiB container limit |
+
+The real vault found two bugs the fixtures had not:
+1. **Windows long paths.** `FsVault.mtime`, and listing folders deeper than 260 characters, did not use the `\\?\`
+   prefix. The first index stopped after 39 minutes. Fixed in `ed17beb`, which routes every disk access through
+   one helper.
+2. **Links inside Markdown tables** are written `[[Note\|alias]]`. The parser kept the backslash, so 336 targets
+   turned into false gaps. Fixed in `ad9cf4d`.
 
 ## Deviations from the approved design
 
@@ -72,8 +92,8 @@ REAL_VAULT_RESULTS
 
 ## Risks and open items
 
-- **Full-index time and memory** on the real vault are in the section above. Per-note embedding batches are small
-  (about 20 chunks); if the first run is too slow, batch across notes (deviation 5).
+- **Full-index time** is CPU-bound (about 80 minutes for the first index). Embeddings are now batched across
+  notes (about 128 per call, `188fd86`), and snapshots reuse them through the embedding cache (GRA-002, ADR-020).
 - **Directory deletes on Windows** may arrive without per-file events; `watch` runs `reconcile()` on start, which
   removes whatever it missed, but a running watcher can lag until restart. Not measured.
 - **The real index shares nothing with the tests now**, but `make index` and `make watch` both write to the

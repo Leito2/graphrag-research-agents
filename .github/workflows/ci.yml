@@ -29,6 +29,7 @@ jobs:
         image: neo4j:2026.10.2-community
         env:
           NEO4J_AUTH: neo4j/research-dev-only
+          NEO4J_PLUGINS: '["graph-data-science"]'
         ports: ["7688:7687"]                # same port as the compose `neo4j-test` service
         options: >-
           --health-cmd "cypher-shell -u neo4j -p research-dev-only 'RETURN 1'"

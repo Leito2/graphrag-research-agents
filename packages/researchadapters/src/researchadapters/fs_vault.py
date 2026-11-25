@@ -5,20 +5,26 @@ The vault is read-only (ADR-003); writes to RESEARCH_OUTPUT_DIR get their own ad
 import os
 from pathlib import Path, PurePosixPath
 
+_PREFIX = "\\\\?\\"                         # the Windows extended-length path prefix: \\?\
+
+
+def _on_disk(path: Path) -> Path:
+    """Every disk access goes through here: on Windows, vault paths often exceed the 260-character limit."""
+    resolved = path.resolve()
+    if os.name == "nt" and not str(resolved).startswith(_PREFIX):
+        return Path(_PREFIX + str(resolved))
+    return resolved
+
 
 def read_note(root: Path, rel_path: str) -> str:
-    """Read a note; on Windows use the extended-length prefix (vault paths often exceed 260 chars)."""
-    path = (root / rel_path).resolve()
-    prefix = "\\\\?\\"                     # the Windows extended-length path prefix: \\?\
-    if os.name == "nt" and not str(path).startswith(prefix):
-        path = Path(prefix + str(path))
-    return path.read_text(encoding="utf-8")
+    return _on_disk(root / rel_path).read_text(encoding="utf-8")
 
 
 def _iter_files(root: Path, pattern: str, exclude: tuple[str, ...], keep=lambda p: True) -> list[str]:
+    base = _on_disk(root)
     files = []
-    for p in root.rglob(pattern):
-        rel = p.relative_to(root).as_posix()
+    for p in base.rglob(pattern):
+        rel = p.relative_to(base).as_posix()
         if keep(p) and not any(part in exclude for part in PurePosixPath(rel).parts):
             files.append(rel)
     return sorted(files)
@@ -50,4 +56,4 @@ class FsVault:
         return iter_attachments(self.root, self.exclude)
 
     def mtime(self, rel_path: str) -> float:
-        return (self.root / rel_path).stat().st_mtime
+        return _on_disk(self.root / rel_path).stat().st_mtime

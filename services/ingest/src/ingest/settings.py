@@ -3,10 +3,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from researchadapters.e5_embedder import DEFAULT_MODEL as DEFAULT_EMBEDDING_MODEL
 from researchcore.vault import IndexPolicy
 
 OBSERVERS = ("native", "polling")
-DEFAULT_EMBEDDING_MODEL = "intfloat/multilingual-e5-small"
 
 
 def _flag(value: str | None) -> bool:

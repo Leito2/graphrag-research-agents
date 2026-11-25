@@ -7,18 +7,20 @@ from __future__ import annotations
 
 import hashlib
 import math
-from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 from researchcore.indexing.delta import build_note_graph, resolve_links
 from researchcore.indexing.events import Freshness, IndexReport, VaultEvent, VaultReport
-from researchcore.indexing.model import EmbeddedChunk, vector_id
+from researchcore.indexing.model import EmbeddedChunk, NoteGraph, vector_id
+from researchcore.vault.chunker import Chunk
 from researchcore.vault.parser import ParsedNote, parse_note
 from researchcore.vault.policy import IndexPolicy
-from researchcore.vault.resolver import LinkResolver
+from researchcore.vault.resolver import LinkResolver, ancestor_folders, note_key
 
 if TYPE_CHECKING:
     from researchcore.ports import Clock, Embedder, GraphStore, VaultReader, VectorStore
+
+EMBED_BATCH = 128             # chunks per embedder call in a full index: fills the ONNX batches across notes
 
 
 class Indexer:
@@ -30,6 +32,8 @@ class Indexer:
         self._excluded: set[str] = set()       # notes the policy skips; links to them are not gaps
         self._loaded = False
         self._resolver: LinkResolver | None = None
+        self._attachments: list[str] = []
+        self._committed: dict[str, str] | None = None  # path -> committed hash, mirrors the graph's markers
         self._frontmatter_errors: set[str] = set()
         self._unreadable: set[str] = set()
         self._freshness: list[float] = []
@@ -43,13 +47,15 @@ class Indexer:
         self._vectors.ensure_collection(self._embedder.dim)
         scanned = self._scan(report)
         resolver = self._current_resolver()
-        committed = self._graph.note_hashes()
+        self._committed = committed = self._graph.note_hashes()
+        changed = []
         for path, (text, digest, parsed) in scanned.items():
             if committed.get(path) == digest:
                 self._graph.relink(path, list(resolve_links(parsed, resolver)))
                 report.unchanged += 1
             else:
-                self._write_note(parsed, text, digest, resolver, report, live=False)
+                changed.append((parsed, text, digest))
+        self._write_notes(changed, resolver, report)
         for path in sorted(set(committed) - set(scanned) - set(report.unreadable)):
             self._drop(path)
             report.removed += 1
@@ -73,7 +79,7 @@ class Indexer:
         """Catch up after downtime: apply every difference between the vault and the stores, then purge
         vectors whose hash is not the committed one (design 6.4)."""
         report = self.full_index()
-        for path, digest in self._graph.note_hashes().items():
+        for path, digest in self._hashes().items():
             self._vectors.delete_note(path, except_hash=digest)
         return report
 
@@ -87,7 +93,7 @@ class Indexer:
             return samples[max(0, math.ceil(q * len(samples)) - 1)] if samples else None
 
         return VaultReport(
-            notes=len(self._graph.note_hashes()), gaps=self._graph.gaps(), orphans=self._graph.orphans(),
+            notes=len(self._hashes()), gaps=self._graph.gaps(), orphans=self._graph.orphans(),
             frontmatter_errors=sorted(self._frontmatter_errors), unreadable=sorted(self._unreadable),
             freshness_p50=percentile(0.5), freshness_p95=percentile(0.95))
 
@@ -117,12 +123,12 @@ class Indexer:
             if self._policy.is_indexable(path, parsed.tags):
                 indexable.add(path)
                 scanned[path] = (text, digest, parsed)
-                if parsed.frontmatter_error:
-                    report.frontmatter_errors.append(path)
-                    self._frontmatter_errors.add(path)
+                self._track_frontmatter(path, parsed, report)
             else:
                 excluded.add(path)
-        self._indexable, self._excluded, self._loaded, self._resolver = indexable, excluded, True, None
+        self._indexable, self._excluded, self._loaded = indexable, excluded, True
+        self._attachments = self._vault.list_attachments()      # attachment events are not watched
+        self._structure_changed()
         return scanned
 
     def _ensure_loaded(self) -> None:
@@ -132,36 +138,59 @@ class Indexer:
     def _current_resolver(self) -> LinkResolver:
         if self._resolver is None:
             self._resolver = LinkResolver(
-                sorted(self._indexable), attachments=self._vault.list_attachments(),
+                sorted(self._indexable), attachments=self._attachments,
                 excluded=sorted(self._excluded), previous=self._graph.previous_paths())
         return self._resolver
 
     def _structure_changed(self) -> None:
         self._resolver = None
 
+    def _hashes(self) -> dict[str, str]:
+        if self._committed is None:
+            self._committed = self._graph.note_hashes()
+        return self._committed
+
+    def _track_frontmatter(self, path: str, parsed: ParsedNote, report: IndexReport) -> None:
+        self._frontmatter_errors.discard(path)
+        if parsed.frontmatter_error:
+            report.frontmatter_errors.append(path)
+            self._frontmatter_errors.add(path)
+
     # ---- single-note operations ------------------------------------------------------------------------
 
-    def _write_note(self, parsed: ParsedNote, text: str, digest: str, resolver: LinkResolver,
-                    report: IndexReport, live: bool = True) -> None:
-        mtime = self._vault.mtime(parsed.path)
-        note_graph = build_note_graph(parsed, text, resolver, digest, mtime)
-        chunks = [c for s in note_graph.sections for c in s.chunks]
-        vectors = self._embedder.embed_passages([c.text for c in chunks]) if chunks else []
-        heading = {s.id: s.heading_path for s in note_graph.sections}
-        embedded = [EmbeddedChunk(id=vector_id(c.id, digest), section_id=c.section_id, note_path=parsed.path,
-                                  heading_path=heading[c.section_id], hash=digest, text=c.text,
-                                  vector=tuple(v)) for c, v in zip(chunks, vectors, strict=True)]
-        self._vectors.upsert(embedded)
-        self._graph.upsert_note(note_graph)                       # writes Note.hash last: the commit marker
-        self._vectors.delete_note(parsed.path, except_hash=digest)
-        report.indexed += 1
-        if live:
-            now = self._clock.now()
-            report.freshness.append(Freshness(parsed.path, mtime, now, max(0.0, now - mtime)))
+    def _write_notes(self, notes: list[tuple[ParsedNote, str, str]], resolver: LinkResolver,
+                     report: IndexReport) -> list[NoteGraph]:
+        """Embed the chunks of several notes per call (about EMBED_BATCH), then write note by note."""
+        written: list[NoteGraph] = []
+        batch: list[tuple[NoteGraph, list[Chunk]]] = []
+        for parsed, text, digest in notes:
+            note_graph = build_note_graph(parsed, text, resolver, digest, self._vault.mtime(parsed.path))
+            batch.append((note_graph, [c for s in note_graph.sections for c in s.chunks]))
+            if sum(len(chunks) for _, chunks in batch) >= EMBED_BATCH:
+                written += self._commit(batch, report)
+                batch = []
+        return written + (self._commit(batch, report) if batch else [])
+
+    def _commit(self, batch: list[tuple[NoteGraph, list[Chunk]]], report: IndexReport) -> list[NoteGraph]:
+        texts = [c.text for _, chunks in batch for c in chunks]
+        vectors = iter(self._embedder.embed_passages(texts) if texts else [])
+        for note_graph, chunks in batch:
+            heading = {s.id: s.heading_path for s in note_graph.sections}
+            self._vectors.upsert([
+                EmbeddedChunk(id=vector_id(c.id, note_graph.hash), section_id=c.section_id,
+                              note_path=note_graph.path, heading_path=heading[c.section_id],
+                              hash=note_graph.hash, text=c.text, vector=tuple(next(vectors)))
+                for c in chunks])
+            self._graph.upsert_note(note_graph)                   # writes Note.hash last: the commit marker
+            self._vectors.delete_note(note_graph.path, except_hash=note_graph.hash)
+            self._hashes()[note_graph.path] = note_graph.hash
+            report.indexed += 1
+        return [note_graph for note_graph, _ in batch]
 
     def _drop(self, path: str) -> None:
         self._graph.delete_note(path)
         self._vectors.delete_note(path)
+        self._hashes().pop(path, None)
 
     def _ingest(self, path: str, report: IndexReport) -> None:
         if (got := self._read(path, report)) is None:
@@ -173,7 +202,7 @@ class Indexer:
             self._indexable.discard(path)
             self._excluded.add(path)
             self._structure_changed()
-            if path in self._graph.note_hashes():
+            if path in self._hashes():
                 self._drop(path)
                 report.removed += 1
             if was_indexable:
@@ -181,16 +210,15 @@ class Indexer:
             return
         self._excluded.discard(path)
         self._indexable.add(path)
-        self._frontmatter_errors.discard(path)
-        if parsed.frontmatter_error:
-            report.frontmatter_errors.append(path)
-            self._frontmatter_errors.add(path)
+        self._track_frontmatter(path, parsed, report)
         if not was_indexable:
             self._structure_changed()
-        if self._graph.note_hashes().get(path) == digest:
+        if self._hashes().get(path) == digest:
             report.unchanged += 1
         else:
-            self._write_note(parsed, text, digest, self._current_resolver(), report)
+            for g in self._write_notes([(parsed, text, digest)], self._current_resolver(), report):
+                now = self._clock.now()                           # freshness: from the save to retrievable
+                report.freshness.append(Freshness(g.path, g.mtime, now, max(0.0, now - g.mtime)))
         if not was_indexable:
             self._relink_sources({path}, report)
 
@@ -204,7 +232,7 @@ class Indexer:
         self._frontmatter_errors.discard(path)
         self._unreadable.discard(path)
         self._structure_changed()
-        if path in self._graph.note_hashes():
+        if path in self._hashes():
             self._drop(path)
             report.removed += 1
 
@@ -235,7 +263,7 @@ class Indexer:
             key, name = resolver.link_key(path)
             keys.add(key)
             names.add(name)
-            keys |= {resolver.link_key(str(p))[0] for p in PurePosixPath(path).parents if str(p) != "."}
+            keys |= {note_key(folder) for folder in ancestor_folders(path)}
         for source in sorted(self._graph.sources_linking(keys, names) - changed):
             if source not in self._indexable or (got := self._read(source, report)) is None:
                 continue

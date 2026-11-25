@@ -18,7 +18,7 @@ uv run lint-imports                   # hexagonal import contracts
 uv run ruff check .                   # make lint (also runs lint-imports; CI runs ruff, lint-imports, pytest)
 uv run ruff format .                  # make fmt
 uv run pytest -q --cov                # unit + contract tests with the 80% coverage gate (what CI runs)
-uv run pytest -m integration -q       # needs `docker compose --profile core up -d neo4j` and downloads the e5 model once
+uv run pytest -m integration -q       # needs `docker compose --profile test up -d neo4j-test` (port 7688, wiped by every test) and downloads the e5 model once
 python scripts/doctor.py              # make doctor — prerequisite check
 uv run python -m ingest full|watch|report   # make index|watch|report — index the vault, keep it fresh, list gaps
 docker compose --profile core up -d   # make up PROFILE=core|full — Neo4j, Postgres, Redis, SearXNG, llm-gateway

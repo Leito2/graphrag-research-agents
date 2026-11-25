@@ -3,6 +3,7 @@ from neo4j import GraphDatabase, ManagedTransaction
 
 from researchcore.graph.schema import NODE_KEYS
 from researchcore.indexing.model import Gap, NoteGraph, ResolvedLink, vector_id
+from researchcore.vault.resolver import note_key
 
 WRITE_CLAUSES = ("CREATE", "MERGE", "DELETE", "DETACH", "SET", "REMOVE", "DROP", "LOAD CSV", "CALL DBMS")
 _FOLDER_GC_ROUNDS = 12                    # deepest folder tree the cleanup can unwind in one transaction
@@ -73,8 +74,9 @@ def _clear_note(tx: ManagedTransaction, path: str) -> None:
 class Neo4jGraphStore:
     """GraphStore over Neo4j. `Note.hash` is written last, in the same transaction (ADR-014).
 
-    A note that other notes still link to is kept as a hashless stub when it is deleted, so the indexer can
-    still find those notes (through their link keys) and relink them into gaps.
+    Deleting a note turns the links that pointed at it into links to a gap (`MissingNote`), keeping their link
+    keys, so the indexer can still find those notes and relink them. A hashless note exists only between
+    `record_move` and the upsert of the moved note.
     """
 
     def __init__(self, uri: str, user: str, password: str, database: str | None = None):
@@ -147,8 +149,10 @@ class Neo4jGraphStore:
     def delete_note(self, path: str) -> None:
         def work(tx: ManagedTransaction) -> None:
             _clear_note(tx, path)
-            tx.run("MATCH (n:Note {path: $path}) REMOVE n.hash, n.title, n.mtime, n.frontmatter_error, "
-                   "n.excluded_keys, n.excluded_names, n.previous_paths", path=path)
+            tx.run("MATCH (o:Note)-[r:LINKS_TO|EMBEDS]->(n:Note {path: $path}) WHERE o <> n "
+                   "MERGE (m:MissingNote {target: coalesce(r.target_key, r.target_name)}) "
+                   "CREATE (o)-[g:LINKS_TO]->(m) SET g = properties(r) DELETE r", path=path)
+            tx.run("MATCH (n:Note {path: $path}) DETACH DELETE n", path=path)
             _collect_garbage(tx)
         self._write(work)
 
@@ -159,7 +163,7 @@ class Neo4jGraphStore:
                              path=note_path).single()
                 return list(row["keys"]) if row else []
 
-            merged = sorted({*keys(new), *keys(old), old.removesuffix(".md").lower()})
+            merged = sorted({*keys(new), *keys(old), note_key(old)})
             tx.run("MATCH (o:Note {path: $old}) REMOVE o.previous_paths", old=old)
             tx.run("MERGE (n:Note {path: $new}) SET n.previous_paths = $keys", new=new, keys=merged)
         self._write(work)

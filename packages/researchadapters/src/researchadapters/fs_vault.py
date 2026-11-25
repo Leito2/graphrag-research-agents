@@ -15,26 +15,23 @@ def read_note(root: Path, rel_path: str) -> str:
     return path.read_text(encoding="utf-8")
 
 
+def _iter_files(root: Path, pattern: str, exclude: tuple[str, ...], keep=lambda p: True) -> list[str]:
+    files = []
+    for p in root.rglob(pattern):
+        rel = p.relative_to(root).as_posix()
+        if keep(p) and not any(part in exclude for part in PurePosixPath(rel).parts):
+            files.append(rel)
+    return sorted(files)
+
+
 def iter_vault(root: Path, exclude: tuple[str, ...] = (".obsidian",)) -> list[str]:
     """Vault-relative POSIX paths of every Markdown note under one folder (recursive)."""
-    notes = []
-    for p in root.rglob("*.md"):
-        rel = p.relative_to(root).as_posix()
-        if not any(part in exclude for part in PurePosixPath(rel).parts):
-            notes.append(rel)
-    return sorted(notes)
+    return _iter_files(root, "*.md", exclude)
 
 
 def iter_attachments(root: Path, exclude: tuple[str, ...] = (".obsidian",)) -> list[str]:
     """Vault-relative POSIX paths of every non-note file (images, PDFs...), the targets of ![[embeds]]."""
-    files = []
-    for p in root.rglob("*"):
-        if not p.is_file() or p.suffix.lower() == ".md":
-            continue
-        rel = p.relative_to(root).as_posix()
-        if not any(part in exclude for part in PurePosixPath(rel).parts):
-            files.append(rel)
-    return sorted(files)
+    return _iter_files(root, "*", exclude, keep=lambda p: p.is_file() and p.suffix.lower() != ".md")
 
 
 class FsVault:

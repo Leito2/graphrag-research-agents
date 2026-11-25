@@ -2,7 +2,6 @@
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
 
 from ingest.settings import Settings
 from researchcore.indexing import Indexer
@@ -17,7 +16,6 @@ class SystemClock:
 class Runtime:
     settings: Settings
     indexer: Indexer
-    vault_root: Path
     close: Callable[[], None]
 
 
@@ -39,4 +37,4 @@ def build_runtime(settings: Settings) -> Runtime:
         graph.close()
         vectors.close()
 
-    return Runtime(settings=settings, indexer=indexer, vault_root=settings.vault_path, close=close)
+    return Runtime(settings=settings, indexer=indexer, close=close)

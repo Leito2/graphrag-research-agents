@@ -32,6 +32,9 @@ class Neo4jVectorStore:
         configured = existing[0]["options"]["indexConfig"]["vector.dimensions"] if existing else dim
         if configured != dim:
             raise ValueError(f"vector index {INDEX_NAME} has {configured} dimensions, the embedder has {dim}")
+        # delete-by-note runs on every write: without this index it scans every chunk
+        self._driver.execute_query(
+            "CREATE INDEX chunk_note_path IF NOT EXISTS FOR (c:Chunk) ON (c.note_path)", database_=self._db)
         self._driver.execute_query("CALL db.awaitIndexes(300)", database_=self._db)
 
     def upsert(self, chunks: list[EmbeddedChunk]) -> None:

@@ -4,10 +4,7 @@ import math
 from dataclasses import replace
 
 from researchcore.indexing.model import EmbeddedChunk, Gap, Hit, NoteGraph, ResolvedLink
-
-
-def _key(path: str) -> str:
-    return path.removesuffix(".md").lower()
+from researchcore.vault.resolver import note_key
 
 
 class FakeVault:
@@ -62,12 +59,18 @@ class FakeGraphStore:
 
     def delete_note(self, path: str) -> None:
         self.notes.pop(path, None)
+        self._previous = {key: target for key, target in self._previous.items() if target != path}
+        for source, g in self.notes.items():              # links to the deleted note become gaps, keys kept
+            if any(link.kind == "note" and link.target == path for link in g.links):
+                self.notes[source] = replace(g, links=tuple(
+                    replace(link, kind="missing", target=link.target_key or link.target_name)
+                    if link.kind == "note" and link.target == path else link for link in g.links))
 
     def record_move(self, old: str, new: str) -> None:
         for key, target in self._previous.items():
             if target == old:
                 self._previous[key] = new
-        self._previous[_key(old)] = new
+        self._previous[note_key(old)] = new
 
     def sources_linking(self, keys: set[str], names: set[str]) -> set[str]:
         return {path for path, g in self.notes.items()

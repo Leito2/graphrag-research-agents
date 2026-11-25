@@ -1,5 +1,6 @@
 """`python -m ingest full | watch | report`: index the vault, keep it fresh, and list what needs attention."""
 import argparse
+import dataclasses
 import json
 import os
 import sys
@@ -38,9 +39,9 @@ def _watch(rt: Runtime, args: argparse.Namespace) -> int:
         seconds = ", ".join(f"{f.seconds:.2f}s" for f in report.freshness) or "no change"
         print(f"{event.kind} {event.path}: {seconds}", flush=True)
 
-    watcher = VaultWatcher(rt.vault_root, rt.indexer, observer=rt.settings.observer, on_report=log)
+    watcher = VaultWatcher(rt.settings.vault_path, rt.indexer, observer=rt.settings.observer, on_report=log)
     stop = threading.Event()
-    print(f"watching {rt.vault_root} ({rt.settings.observer} observer); Ctrl+C to stop", flush=True)
+    print(f"watching {rt.settings.vault_path} ({rt.settings.observer} observer); Ctrl+C to stop", flush=True)
     try:
         watcher.run(stop)
     except KeyboardInterrupt:
@@ -64,19 +65,14 @@ def _format_report(report: VaultReport) -> str:
 
 
 def _report(rt: Runtime, args: argparse.Namespace) -> int:
-    if args.json and Path(args.json).resolve().is_relative_to(rt.vault_root.resolve()):
+    if args.json and Path(args.json).resolve().is_relative_to(rt.settings.vault_path.resolve()):
         print(f"error: refusing to write {args.json}: inside the vault, which is read-only", file=sys.stderr)
         return 2
     report = rt.indexer.report(read_freshness_seconds(rt.settings.metrics_path) or None)
     if args.json:
         target = Path(args.json)
         target.parent.mkdir(parents=True, exist_ok=True)
-        gaps = [{"target": g.target, "count": g.count} for g in report.gaps]
-        payload = {"notes": report.notes, "gaps": gaps,
-                   "orphans": report.orphans, "frontmatter_errors": report.frontmatter_errors,
-                   "unreadable": report.unreadable, "freshness_p50": report.freshness_p50,
-                   "freshness_p95": report.freshness_p95}
-        target.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        target.write_text(json.dumps(dataclasses.asdict(report), indent=2), encoding="utf-8")
     print(_format_report(report))
     return 0
 

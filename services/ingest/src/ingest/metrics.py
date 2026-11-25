@@ -4,6 +4,7 @@ It records paths and times only, never note content, so it is safe to keep next 
 """
 import json
 from collections.abc import Iterable
+from dataclasses import asdict
 from pathlib import Path
 
 from researchcore.indexing import Freshness
@@ -12,8 +13,7 @@ METRIC = "index_freshness_seconds"
 
 
 def append_freshness(path: Path, records: Iterable[Freshness]) -> None:
-    rows = [json.dumps({"metric": METRIC, "path": r.path, "mtime": r.mtime, "committed_at": r.committed_at,
-                        "seconds": r.seconds}) for r in records]
+    rows = [json.dumps({"metric": METRIC, **asdict(r)}) for r in records]
     if not rows:
         return
     path.parent.mkdir(parents=True, exist_ok=True)

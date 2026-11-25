@@ -42,7 +42,7 @@ class E5Embedder:
         if not texts:
             return []
         vectors = self._load().embed([prefix + t for t in texts], batch_size=self._batch_size)
-        return [list(map(float, v)) for v in vectors]
+        return [v.tolist() for v in vectors]
 
     def embed_passages(self, texts: list[str]) -> list[list[float]]:
         return self._embed("passage: ", texts)

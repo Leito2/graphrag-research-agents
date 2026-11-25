@@ -16,8 +16,7 @@ def build_fake(settings):
     if settings.vault_path not in RUNTIMES:
         indexer = Indexer(FakeVault(FILES), FakeGraphStore(), FakeVectorStore(), FakeEmbedder(), FakeClock(),
                           IndexPolicy())
-        RUNTIMES[settings.vault_path] = Runtime(settings=settings, indexer=indexer,
-                                                vault_root=settings.vault_path, close=lambda: None)
+        RUNTIMES[settings.vault_path] = Runtime(settings=settings, indexer=indexer, close=lambda: None)
     return RUNTIMES[settings.vault_path]
 
 

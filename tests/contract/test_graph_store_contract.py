@@ -4,6 +4,7 @@ import pytest
 
 from researchcore.indexing import Gap, NoteGraph, ResolvedLink
 from researchcore.testing import FakeGraphStore
+from researchcore.vault import LinkResolver
 
 
 @pytest.fixture(params=["fake", pytest.param("neo4j", marks=pytest.mark.integration)])
@@ -26,8 +27,7 @@ def note(path, *links, hash_="h1", tags=()):
 
 
 def to_note(target, **kw):
-    key = target.removesuffix(".md").lower()
-    return ResolvedLink("note", target, key, key.rsplit("/", 1)[-1], **kw)
+    return ResolvedLink("note", target, *LinkResolver([]).link_key(target), **kw)
 
 
 def to_gap(name):
@@ -59,6 +59,8 @@ def test_a_gap_disappears_when_nothing_links_to_it_anymore(store):
     store.relink("A.md", [to_note("B.md")])
     assert store.gaps() == [Gap("ghost", 1)]
     store.delete_note("B.md")
+    assert store.gaps() == [Gap("b", 1)]                       # B's own link is gone; A's link to B is a gap
+    store.relink("A.md", [])
     assert store.gaps() == []
 
 
@@ -109,6 +111,13 @@ def test_sources_are_still_found_after_the_note_they_link_to_is_deleted(store):
     assert store.note_hashes() == {"A.md": "h1"}
     store.relink("A.md", [to_gap("b")])
     assert store.gaps() == [Gap("b", 1)] and store.orphans() == ["A.md"]
+
+
+def test_deleting_a_note_forgets_the_previous_paths_that_pointed_at_it(store):
+    store.upsert_note(note("Course/New.md"))
+    store.record_move("Course/Old.md", "Course/New.md")
+    store.delete_note("Course/New.md")
+    assert store.previous_paths() == {}
 
 
 def test_record_move_keeps_the_old_key_and_follows_chains(store):

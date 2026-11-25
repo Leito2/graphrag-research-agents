@@ -103,6 +103,17 @@ a question into a checked, cited note in the vault. The MVP needs two user-facin
      per claim.
    - When the limit is reached, unsupported claims are removed and the note is marked `degraded`.
 
+## Spec gate (approved 2026-11-25)
+1. **Split.** GRA-004 covers the runtime graph, `ask`, CLI approval, the Writer and `ingest communities` (scope
+   items 1, 2, 4, 5 and 6, and item 7 without the web cases). `deep-research` with web moves to GRA-005. MCP, the
+   demo vault and the README move to GRA-006.
+2. `ask` retrieves with `local` (B2) by default, configurable per run.
+3. Web pages are extracted with `httpx` + `trafilatura` behind a port; Crawl4AI later. *(GRA-005.)*
+4. Web pages are sent with `X-Untrusted-Content: true`, and pages flagged `injection` are dropped and recorded.
+   The Prompt Guard 2 classifier stays optional. *(GRA-005.)*
+5. Note format as recommended above.
+6. Fact-Auditor: up to 2 re-retrievals; then unsupported claims are removed and the note is `degraded`.
+
 ## Risks
 - **LangGraph and checkpointer APIs move fast.** Pin versions; check the Postgres saver and `interrupt` API at
   apply time.

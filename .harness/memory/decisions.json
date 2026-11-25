@@ -237,6 +237,41 @@
       "status": "accepted",
       "date": "2026-11-25",
       "source": ".harness/specs/graphrag-retrieval/design.md"
+    },
+    {
+      "id": "ADR-026",
+      "title": "ask routing: the Fact-Auditor checks the draft and loops back to retrieval (no Planner); pure leader branch",
+      "status": "proposed",
+      "date": "2026-11-25",
+      "source": ".harness/specs/research-agents/design.md"
+    },
+    {
+      "id": "ADR-027",
+      "title": "LangGraph only in services/agents; node logic in core steps; one checkpoint per node (Postgres, in-memory in tests)",
+      "status": "proposed",
+      "date": "2026-11-25",
+      "source": ".harness/specs/research-agents/design.md"
+    },
+    {
+      "id": "ADR-028",
+      "title": "Fact-Auditor in the MVP: stale citation by chunk content hash, support by one judge call per claim; invalid judge output counts as unsupported",
+      "status": "proposed",
+      "date": "2026-11-25",
+      "source": ".harness/specs/research-agents/design.md"
+    },
+    {
+      "id": "ADR-029",
+      "title": "Writer behind a NoteWriter port: resolved-path containment, no symlinks or junctions, exclusive create with numeric suffix",
+      "status": "proposed",
+      "date": "2026-11-25",
+      "source": ".harness/specs/research-agents/design.md"
+    },
+    {
+      "id": "ADR-030",
+      "title": "Gateway failure ends the CLI run with exit 3 and leaves the thread resumable at its last checkpoint; nothing is written",
+      "status": "proposed",
+      "date": "2026-11-25",
+      "source": ".harness/specs/research-agents/design.md"
     }
   ]
 }

@@ -99,13 +99,14 @@ def main(
         resume_cmd = f"python -m agents resume {args.thread_id}"
         print(f"error: LLM gateway unavailable ({error}); resume with: {resume_cmd}", file=sys.stderr)
         return 3
-    except GatewayRequestError as error:  # a configuration problem (key, alias): fix it, then resume
+    except GatewayRequestError as error:  # the gateway refused the request: fix the cause, then resume
         resume_cmd = f"python -m agents resume {args.thread_id}"
-        print(
-            f"error: {error}; check LLM_GATEWAY_KEY and the client's entry in the gateway's "
-            f"config/clients.yaml; resume with: {resume_cmd}",
-            file=sys.stderr,
+        hint = (
+            "check LLM_GATEWAY_KEY and the client's entry in the gateway's config/clients.yaml; "
+            if error.status in (401, 403)  # only an auth refusal points at the key
+            else ""
         )
+        print(f"error: {error}; {hint}resume with: {resume_cmd}", file=sys.stderr)
         return 2
     finally:
         runtime.close()

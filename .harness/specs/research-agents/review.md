@@ -1,9 +1,9 @@
 # Review — GRA-004 (M5, MVP part): the `ask` research agent with human approval
 
-**Verdict:** pass for the code. The real `ask` run on the live vault is still open:
-- the gateway rejected the key (401) because the `agents-p4` client is not yet registered in P0's
-  `config/clients.yaml`;
-- that run is kept as a resumable thread.
+**Verdict:** pass. The real `ask` run on the live vault (1001 notes) completed on 2026-11-25: thread
+`eba087bce34440fca815f0dff4faf033`, 4 cited claims, all supported by the `judge`, `confidence: high`, approved by
+the user and written to `99 - Research Agent/`. Verify found F7 (fixed), F9 (fixed) and two gateway issues
+for P0 (F8, F10).
 
 **Reviewed at:** commit `6f1a459`, T1–T8 plus two verify fixes, 2026-11-25. **Scope:** REQ-48 – REQ-56, plus
 system REQ-05, REQ-07, REQ-08, REQ-12 and REQ-14 for the `ask` mode.
@@ -60,7 +60,10 @@ EARS coverage of the GRA-004 scope: 100%.
 | F1 | fixed | A 502 `invalid_structured_output` from P0 made the draft look like a real "insufficient evidence", not marked degraded | fixed in `ad6bd5e` (REQ-52) |
 | F2 | fixed | A 401 from P0 printed a traceback instead of a clear error | fixed in `6f1a459`: exit 2 with a hint, thread kept |
 | F3 | fixed | The gateway mock fixture left uvicorn processes running after integration tests | fixed in T8 (`taskkill /T`, `killpg`) |
-| F4 | open | First real `ask` run on the live vault (1001 notes) | blocked on registering the `agents-p4` client in P0. Thread `4f7745808bb0489bb1f4804f866a56bb` is kept and resumable |
+| F4 | fixed | First real `ask` run on the live vault (1001 notes) | done after registering `agents-p4` in P0: thread `eba087bc…` approved and written. Two earlier threads (`4f774580…`, `216f62a0…`) ran while the judge was unreachable and were rejected; nothing was written |
 | F5 | info | If the writer finishes but the process dies before the checkpoint, a resume writes a second copy with a ` (2)` suffix | accepted: exclusive create never overwrites, and the window is one file write |
 | F6 | info | The symlink branch of the writer is untested on this machine (no privilege); the junction branch runs | accepted |
 | F7 | fixed | With Ollama down, the judge chain fell back to the mock and P0 answered 502 `invalid_structured_output`. Both claims of the real run were removed as `unsupported`, which says the evidence fails when nobody checked | fixed: no usable verdict is now `unverified`, and `fact_auditor` is a degraded step (REQ-49 and ADR-028 amended, design §4). Tests: `test_req_49_*_unverified*`, `test_req_52_a_claim_no_judge_could_check_is_removed_as_unverified_and_the_auditor_is_degraded` |
+| F8 | open (P0) | Groq answers 400 `Failed to generate JSON` for structured output, and P0 returns it as a final 400 instead of trying the next link of the `smart` chain | to fix in the `llm-gateway` repo: treat it as invalid structured output (fallthrough) |
+| F9 | fixed | Every `GatewayRequestError`, a 400 included, told the user to check `LLM_GATEWAY_KEY` | the key hint now shows only for 401 and 403. Test: `test_req_07_a_request_the_gateway_rejects_for_another_reason_does_not_blame_the_key` |
+| F10 | open (P0) | P0's `.env` sets `GW_OLLAMA_BASE_URL=http://host.docker.internal:11434/v1`, which only resolves with P0 in Docker. Run on the host, every Ollama link times out and the `judge` falls to the mock | workaround: start P0 with `GW_OLLAMA_BASE_URL=http://localhost:11434/v1`. To fix in the `llm-gateway` repo |

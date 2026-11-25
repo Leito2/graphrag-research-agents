@@ -222,3 +222,15 @@ def test_req_07_a_rejected_key_exits_2_with_a_hint_and_keeps_the_thread(capsys):
     assert "401 invalid_api_key" in err and "LLM_GATEWAY_KEY" in err
     assert f"resume with: python -m agents resume {thread}" in err
     assert "Traceback" not in err and KEY not in out + err and rig.writer.notes == {}
+
+
+def test_req_07_a_request_the_gateway_rejects_for_another_reason_does_not_blame_the_key(capsys):
+    error = GatewayRequestError(400, "invalid_request", "groq: Failed to generate JSON.")
+    rig = Rig(error, ANSWER, SUPPORTED)
+
+    code, out, err = rig.run(capsys, "ask", QUESTION, said="y")
+    thread = out.splitlines()[0].removeprefix("thread: ")
+
+    assert code == 2
+    assert "400 invalid_request" in err and "LLM_GATEWAY_KEY" not in err
+    assert f"resume with: python -m agents resume {thread}" in err

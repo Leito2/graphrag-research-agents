@@ -17,17 +17,22 @@ uv run pytest packages/researchcore/tests/test_vault.py::test_name -q   # single
 uv run lint-imports                   # hexagonal import contracts
 uv run ruff check .                   # make lint (also runs lint-imports; CI runs ruff, lint-imports, pytest)
 uv run ruff format .                  # make fmt
+uv run pytest -q --cov                # unit + contract tests with the 80% coverage gate (what CI runs)
+uv run pytest -m integration -q       # needs `docker compose --profile core up -d neo4j` and downloads the e5 model once
 python scripts/doctor.py              # make doctor — prerequisite check
+uv run python -m ingest full|watch|report   # make index|watch|report — index the vault, keep it fresh, list gaps
 docker compose --profile core up -d   # make up PROFILE=core|full — Neo4j, Postgres, Redis, SearXNG, llm-gateway
 ```
 
-`make index|ask|audit|eval` are placeholders that fail until later milestones (PLAN §13). Ruff line length is 110.
+`make ask|audit|eval` are placeholders that fail until later milestones (PLAN §13). Ruff line length is 110.
+Default `pytest` runs skip `integration` tests (they need Docker), so a plain run stays fast and offline.
 
-## Current state (M0)
+## Current state (M1, GRA-001 implemented)
 
-Only `packages/` has code; `services/{agents,api,ingest,mcp}`, `tests/{contract,integration}` and `eval/` are
-empty placeholders. Active harness task is in `.harness/tasks.json` (GRA-001, M1 vault indexing, currently at the
-`spec` phase — a human gate).
+`packages/` and `services/ingest` have code (parser, chunker, resolver, `Indexer`, Neo4j graph and vector adapters, e5
+embedder, watcher and CLI); `services/{agents,api,mcp}` and `eval/` are placeholders. Active harness task is in
+`.harness/tasks.json`: GRA-001 (M1 vault indexing) is done with its tasks T1–T9 and waits for `verify`. The MVP scope
+is in PLAN §13.
 
 ## Architecture (hexagonal, ADR-012 / `docs/adr/0002-hexagonal-core.md`)
 

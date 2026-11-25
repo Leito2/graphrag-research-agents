@@ -41,6 +41,13 @@ testpaths = ["packages/researchcore/tests", "packages/researchadapters/tests", "
 addopts = "-m \"not integration\""
 markers = ["integration: needs the Docker services (docker compose up -d neo4j)"]
 
+[tool.coverage.run]
+source = ["packages", "services"]
+omit = ["*/tests/*"]
+
+[tool.coverage.report]
+fail_under = 80          # AGENTS.md: coverage of at least 80% on packages/ and services/
+
 # Hexagonal dependency rule (ADR-012), checked by `lint-imports` in CI.
 [tool.importlinter]
 root_packages = ["researchcore", "researchadapters", "ingest"]

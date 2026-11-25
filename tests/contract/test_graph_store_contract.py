@@ -1,28 +1,19 @@
 """One behavior suite for every GraphStore: the in-memory fake and the Neo4j adapter run the same tests,
 so the fake cannot drift from the real thing (design §13)."""
-import os
-
 import pytest
 
 from researchcore.indexing import Gap, NoteGraph, ResolvedLink
 from researchcore.testing import FakeGraphStore
 
 
-def _neo4j_store():
-    from neo4j import GraphDatabase
-
-    from researchadapters.neo4j_graph import Neo4jGraphStore
-
-    uri = os.environ.get("NEO4J_URI", "bolt://localhost:7687")
-    auth = (os.environ.get("NEO4J_USER", "neo4j"), os.environ.get("NEO4J_PASSWORD", "research-dev-only"))
-    with GraphDatabase.driver(uri, auth=auth) as driver:
-        driver.execute_query("MATCH (n) DETACH DELETE n")
-    return Neo4jGraphStore(uri, auth[0], auth[1])
-
-
 @pytest.fixture(params=["fake", pytest.param("neo4j", marks=pytest.mark.integration)])
 def store(request):
-    s = FakeGraphStore() if request.param == "fake" else _neo4j_store()
+    if request.param == "fake":
+        s = FakeGraphStore()
+    else:
+        from researchadapters.neo4j_graph import Neo4jGraphStore
+
+        s = Neo4jGraphStore(*request.getfixturevalue("neo4j_conn"))
     s.ensure_schema()
     yield s
     if request.param == "neo4j":

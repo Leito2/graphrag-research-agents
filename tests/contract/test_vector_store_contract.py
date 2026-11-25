@@ -1,7 +1,5 @@
 """One behavior suite for every VectorStore: the in-memory fake and the Neo4j vector index (ADR-016) run the
 same tests. Scores are not compared: Neo4j normalizes cosine to 0..1, the fake returns the raw cosine."""
-import os
-
 import pytest
 
 from researchcore.indexing import EmbeddedChunk
@@ -10,21 +8,14 @@ from researchcore.testing import FakeVectorStore
 DIM = 4
 
 
-def _neo4j_store():
-    from neo4j import GraphDatabase
-
-    from researchadapters.neo4j_vectors import Neo4jVectorStore
-
-    uri = os.environ.get("NEO4J_URI", "bolt://localhost:7687")
-    auth = (os.environ.get("NEO4J_USER", "neo4j"), os.environ.get("NEO4J_PASSWORD", "research-dev-only"))
-    with GraphDatabase.driver(uri, auth=auth) as driver:
-        driver.execute_query("MATCH (n) DETACH DELETE n")
-    return Neo4jVectorStore(uri, auth[0], auth[1])
-
-
 @pytest.fixture(params=["fake", pytest.param("neo4j", marks=pytest.mark.integration)])
 def store(request):
-    s = FakeVectorStore() if request.param == "fake" else _neo4j_store()
+    if request.param == "fake":
+        s = FakeVectorStore()
+    else:
+        from researchadapters.neo4j_vectors import Neo4jVectorStore
+
+        s = Neo4jVectorStore(*request.getfixturevalue("neo4j_conn"))
     s.ensure_collection(DIM)
     yield s
     if request.param == "neo4j":

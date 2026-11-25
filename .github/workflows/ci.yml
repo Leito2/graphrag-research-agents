@@ -19,5 +19,33 @@ jobs:
         run: uv run ruff check .
       - name: Architecture (import contracts)
         run: uv run lint-imports
-      - name: Test
-        run: uv run pytest -q
+      - name: Test (unit and contract, coverage of at least 80% on packages/ and services/)
+        run: uv run pytest -q --cov
+
+  integration:
+    runs-on: ubuntu-latest
+    services:
+      neo4j:
+        image: neo4j:2026.10.2-community
+        env:
+          NEO4J_AUTH: neo4j/research-dev-only
+        ports: ["7687:7687"]
+        options: >-
+          --health-cmd "cypher-shell -u neo4j -p research-dev-only 'RETURN 1'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - name: Cache the e5 model (about 470 MB)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/fastembed
+          key: fastembed-multilingual-e5-small
+      - name: Install
+        run: uv sync --all-packages --dev
+      - name: Integration tests (Neo4j contracts, full index, watcher freshness, real embedder)
+        run: uv run pytest -m integration -q

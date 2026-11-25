@@ -1,0 +1,72 @@
+"""Answer from evidence with cited claims, or "insufficient evidence" (REQ-05, REQ-08, REQ-33)."""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from researchcore.answering.prompt import SCHEMA, build_messages
+
+if TYPE_CHECKING:
+    from researchcore.llm import VaultAwareLLM
+    from researchcore.research.contracts import Evidence
+
+
+@dataclass(frozen=True)
+class Claim:
+    text: str
+    evidence: tuple[Evidence, ...]
+
+
+@dataclass(frozen=True)
+class Answer:
+    claims: tuple[Claim, ...] = ()
+    error: str | None = None  # "invalid_output" when the model's JSON was unusable
+    model: str = ""
+    degraded: bool = False
+
+    @property
+    def insufficient(self) -> bool:
+        return not self.claims
+
+    @property
+    def text(self) -> str:
+        return " ".join(c.text for c in self.claims) or "insufficient evidence"
+
+    @property
+    def cited_notes(self) -> tuple[str, ...]:
+        notes = [e.locator.split("#", 1)[0] for c in self.claims for e in c.evidence]
+        return tuple(dict.fromkeys(notes))
+
+
+class Answerer:
+    def __init__(self, llm: VaultAwareLLM, alias: str):
+        self._llm, self.alias = llm, alias
+
+    def answer(self, question: str, evidence: list[Evidence]) -> Answer:
+        if not evidence:
+            return Answer()
+        done = self._llm.complete(
+            self.alias,
+            build_messages(question, evidence),
+            carries_vault_text=True,
+            sources=[e.locator.split("#", 1)[0] for e in evidence],
+            json_schema=SCHEMA,
+        )
+        try:
+            data = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", done.text.strip()))
+            raw_claims = [] if data.get("insufficient_evidence") else list(data.get("claims") or [])
+        except (ValueError, AttributeError):
+            return Answer(error="invalid_output", model=done.model, degraded=done.degraded)
+        claims = []
+        for raw in raw_claims:
+            cited = tuple(
+                evidence[n - 1]
+                for n in raw.get("citations") or []
+                if isinstance(n, int) and 1 <= n <= len(evidence)
+            )
+            if cited and str(raw.get("text", "")).strip():  # an uncited claim is dropped (REQ-08)
+                claims.append(Claim(str(raw["text"]).strip(), cited))
+        return Answer(tuple(claims), model=done.model, degraded=done.degraded)

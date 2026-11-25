@@ -152,7 +152,7 @@ class DeepSteps:
         queries = [
             SubQuestion(id=f"t{n}", text=t, sources=["web"]) for n, t in enumerate(web_texts[:MAX_QUERIES], 1)
         ]
-        found = self._web.round(queries) if queries else None
+        found = self._web.round(queries, fallback=False) if queries else None
         fresh = [e for text in vault_texts for e in self._retriever.retrieve(text)]
         vault = _merge([*fresh, *(e for e in state.evidence if e.source == "vault")], 2 * self._ask.k)
         web = _merge(

@@ -185,3 +185,13 @@ def test_req_62_a_search_that_returns_no_usable_page_also_degrades_the_step_and_
     assert result.evidence == []
     assert result.degraded
     assert result.degraded_providers == ["searxng"]
+
+
+def test_req_62_a_targeted_round_without_fallback_degrades_only_on_a_real_search_failure():
+    url = "https://a.test/1"
+    irrelevant = json.dumps({"relevant": False, "passages": []})
+    researcher, _, _, _ = build({"q1": [hit(url)]}, {url: page(url)}, replies=[irrelevant], failing={"q2"})
+    quiet = researcher.round(queries("q1"), fallback=False)
+    assert (quiet.degraded, quiet.degraded_providers) == (False, [])
+    failed = researcher.round(queries("q2"), fallback=False)
+    assert failed.degraded_providers == ["searxng"]

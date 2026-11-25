@@ -68,7 +68,9 @@ class WebResearcher:
     def __init__(self, search: WebSearch, fetcher: PageFetcher, llm: VaultAwareLLM, extract_alias: str):
         self._search, self._fetcher, self._llm, self.extract_alias = search, fetcher, llm, extract_alias
 
-    def round(self, queries: list[SubQuestion]) -> WebRound:
+    def round(self, queries: list[SubQuestion], fallback: bool = True) -> WebRound:
+        """`fallback`: a round that keeps no page means vault only (REQ-62). A targeted round passes False,
+        since the first round's web evidence is still there: only a failed search degrades it."""
         providers: list[str] = []
         found: dict[str, tuple[str, SubQuestion]] = {}  # canonical url -> (original url, query that found it)
         for query in queries[:MAX_QUERIES]:
@@ -111,7 +113,7 @@ class WebResearcher:
                         content_hash=hashlib.sha256(summary.encode("utf-8")).hexdigest(),
                     )
                 )
-        if not evidence and queries:  # SearXNG failed or found nothing usable: vault only (REQ-62)
+        if fallback and not evidence and queries:  # nothing usable: vault only (REQ-62)
             _add(providers, "searxng")
             degraded = True
         return WebRound(evidence, dropped, providers, degraded)

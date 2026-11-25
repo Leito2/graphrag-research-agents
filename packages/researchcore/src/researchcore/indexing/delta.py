@@ -7,7 +7,7 @@ from researchcore.vault.parser import ParsedNote
 from researchcore.vault.resolver import LinkResolver
 
 
-def _resolve_links(parsed: ParsedNote, resolver: LinkResolver) -> tuple[ResolvedLink, ...]:
+def resolve_links(parsed: ParsedNote, resolver: LinkResolver) -> tuple[ResolvedLink, ...]:
     links: dict[ResolvedLink, None] = {}              # a dict keeps order and drops identical links
     for link in parsed.links:
         kind, path = resolver.classify(link.target, parsed.path)
@@ -26,4 +26,4 @@ def build_note_graph(parsed: ParsedNote, text: str, resolver: LinkResolver, hash
     return NoteGraph(path=parsed.path, title=parsed.title, hash=hash, mtime=mtime,
                      frontmatter_error=parsed.frontmatter_error, folders=folders,
                      tags=tuple(sorted(parsed.tags)), sections=tuple(chunk_note(parsed, text)),
-                     links=_resolve_links(parsed, resolver))
+                     links=resolve_links(parsed, resolver))

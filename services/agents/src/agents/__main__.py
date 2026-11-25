@@ -11,7 +11,7 @@ from agents.graph import Outcome
 from agents.settings import MODES, AgentSettings
 from agents.wiring import AgentRuntime, build_agent
 from researchadapters.dotenv import environment
-from researchadapters.gateway_llm import GatewayUnavailable
+from researchadapters.gateway_llm import GatewayRequestError, GatewayUnavailable
 
 Prompt = Callable[[str], str]
 
@@ -99,6 +99,14 @@ def main(
         resume_cmd = f"python -m agents resume {args.thread_id}"
         print(f"error: LLM gateway unavailable ({error}); resume with: {resume_cmd}", file=sys.stderr)
         return 3
+    except GatewayRequestError as error:  # a configuration problem (key, alias): fix it, then resume
+        resume_cmd = f"python -m agents resume {args.thread_id}"
+        print(
+            f"error: {error}; check LLM_GATEWAY_KEY and the client's entry in the gateway's "
+            f"config/clients.yaml; resume with: {resume_cmd}",
+            file=sys.stderr,
+        )
+        return 2
     finally:
         runtime.close()
 

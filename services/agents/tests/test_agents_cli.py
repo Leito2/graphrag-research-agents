@@ -8,7 +8,7 @@ from agents.__main__ import main
 from agents.graph import AskAgent
 from agents.settings import AgentSettings
 from agents.wiring import AgentRuntime
-from researchadapters.gateway_llm import GatewayUnavailable
+from researchadapters.gateway_llm import GatewayRequestError, GatewayUnavailable
 from researchcore.answering import Answerer
 from researchcore.indexing import EmbeddedChunk
 from researchcore.llm import CloudPolicy, VaultAwareLLM
@@ -210,3 +210,15 @@ def test_req_52_degraded_steps_are_shown_before_the_prompt(capsys):
     _, out, _ = rig.run(capsys, "ask", QUESTION, "--no-prompt")
 
     assert "degraded steps: draft" in out
+
+
+def test_req_07_a_rejected_key_exits_2_with_a_hint_and_keeps_the_thread(capsys):
+    rig = Rig(GatewayRequestError(401, "invalid_api_key", "Incorrect API key provided."), ANSWER, SUPPORTED)
+
+    code, out, err = rig.run(capsys, "ask", QUESTION, said="y")
+    thread = out.splitlines()[0].removeprefix("thread: ")
+
+    assert code == 2
+    assert "401 invalid_api_key" in err and "LLM_GATEWAY_KEY" in err
+    assert f"resume with: python -m agents resume {thread}" in err
+    assert "Traceback" not in err and KEY not in out + err and rig.writer.notes == {}

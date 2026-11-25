@@ -18,7 +18,11 @@ def vector_index_cypher() -> str:
 
 class Neo4jVectorStore:
     def __init__(self, uri: str, user: str, password: str, database: str | None = None):
-        self._driver = GraphDatabase.driver(uri, auth=(user, password))
+        # db.index.vector.queryNodes is deprecated for the SEARCH clause in Neo4j 2026; until the query
+        # moves to SEARCH, keep the per-query deprecation notice out of the CLI output.
+        self._driver = GraphDatabase.driver(
+            uri, auth=(user, password), notifications_disabled_classifications=["DEPRECATION"]
+        )
         self._db = database
 
     def close(self) -> None:

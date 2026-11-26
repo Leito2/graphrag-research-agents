@@ -8,7 +8,7 @@ from typing import Protocol
 
 from researchcore.communities import Community
 from researchcore.eval.snapshot import Manifest
-from researchcore.indexing.model import EmbeddedChunk, Gap, Hit, NoteGraph, ResolvedLink
+from researchcore.indexing.model import EmbeddedChunk, Gap, Hit, NoteGraph, NoteInfo, ResolvedLink
 
 
 class VaultReader(Protocol):
@@ -169,6 +169,14 @@ class PageFetcher(Protocol):
         ...
 
 
+class StoreUnavailable(RuntimeError):
+    """A backing service (`neo4j`, `embedder`) cannot answer; `service` names it (REQ-73)."""
+
+    def __init__(self, service: str, message: str = ""):
+        super().__init__(message or f"{service} is unavailable")
+        self.service = service
+
+
 class GraphQuery(Protocol):
     """Read-only questions to the structural graph (REQ-40, REQ-46). Every result is bounded."""
 
@@ -193,6 +201,14 @@ class GraphQuery(Protocol):
 
     def central(self, limit: int) -> list[tuple[str, float]]:
         """Notes by PageRank over note-to-note links, highest first."""
+        ...
+
+    def notes_by_tag(self, tag: str, limit: int) -> list[str]:
+        """Paths of the notes tagged `tag` or a nested `tag/...`, ordered by path (REQ-68)."""
+        ...
+
+    def note_infos(self, paths: list[str]) -> dict[str, NoteInfo]:
+        """The indexed notes among `paths`; a path that is not in the index is absent from the result."""
         ...
 
 

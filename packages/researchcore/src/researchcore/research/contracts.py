@@ -30,6 +30,7 @@ class Evidence(BaseModel):
     summary: str
     untrusted: bool = False                # web content: data, never instructions (ADR-6)
     title: str = ""                        # page title (web evidence); "" when the page had none
+    score: float | None = None             # retrieval similarity of vault chunks; None when the mode has none
 
 
 class AuditFinding(BaseModel):

@@ -5,7 +5,7 @@ import math
 from dataclasses import replace
 
 from researchcore.communities import Community, fingerprint, members_hash
-from researchcore.indexing.model import EmbeddedChunk, Gap, Hit, NoteGraph, ResolvedLink
+from researchcore.indexing.model import EmbeddedChunk, Gap, Hit, NoteGraph, NoteInfo, ResolvedLink
 from researchcore.ports import (
     Completion,
     NotExtractable,
@@ -342,6 +342,18 @@ class FakeGraphQuery:
     def central(self, limit: int) -> list[tuple[str, float]]:
         ranked = sorted(self._incoming().items(), key=lambda item: (-item[1], item[0]))
         return [(path, float(count)) for path, count in ranked[:limit]]
+
+    def notes_by_tag(self, tag: str, limit: int) -> list[str]:
+        tagged = (
+            path
+            for path, g in self._graph.notes.items()
+            if any(t == tag or t.startswith(tag + "/") for t in g.tags)
+        )
+        return sorted(tagged)[:limit]
+
+    def note_infos(self, paths: list[str]) -> dict[str, NoteInfo]:
+        notes = self._graph.notes
+        return {p: NoteInfo(p, notes[p].title, notes[p].tags) for p in paths if p in notes}
 
 
 class FakeCommunityStore:

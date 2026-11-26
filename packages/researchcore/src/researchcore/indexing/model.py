@@ -58,6 +58,14 @@ class Hit:
 
 
 @dataclass(frozen=True)
+class NoteInfo:
+    """What the index stores about one note, apart from its text: enough to say the note is indexed."""
+    path: str
+    title: str
+    tags: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Gap:
     """An unresolved link target and how many links point at it."""
     target: str

@@ -22,6 +22,7 @@ def as_evidence(hit: Hit, sub_question_id: str = "main") -> Evidence:
         content_hash=hashlib.sha256(hit.text.encode("utf-8")).hexdigest(),
         locator=f"{hit.note_path}#{hit.heading_path}",
         summary=hit.text,
+        score=hit.score,
     )
 
 

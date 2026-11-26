@@ -16,7 +16,6 @@ import trafilatura
 
 from researchcore.ports import NotExtractable, Page
 
-
 MAX_REDIRECTS = 5
 
 

@@ -12,9 +12,12 @@ import uuid
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal
 
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
+from pydantic import BaseModel
 
+from researchcore.research import contracts
 from researchcore.research.contracts import ResearchNote, ResearchState
 from researchcore.research.leader import next_step
 from researchcore.research.note import date_of, filename, render
@@ -39,6 +42,18 @@ _ROUTES = [
     "writer",
 ]
 _MODES = ("ask", "deep-research")
+
+
+def checkpoint_serde() -> JsonPlusSerializer:
+    """Checkpoints load LangGraph's safe types plus the research contracts, and nothing else (strict msgpack).
+
+    Without the list, LangGraph warns on every load and will block these types in a future version."""
+    models = [
+        kind
+        for kind in vars(contracts).values()
+        if isinstance(kind, type) and issubclass(kind, BaseModel) and kind.__module__ == contracts.__name__
+    ]
+    return JsonPlusSerializer(allowed_msgpack_modules=models)
 
 
 @dataclass(frozen=True)

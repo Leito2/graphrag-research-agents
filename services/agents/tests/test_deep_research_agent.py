@@ -6,7 +6,7 @@ import pytest
 import yaml
 from langgraph.checkpoint.memory import InMemorySaver
 
-from agents.graph import ResearchAgent
+from agents.graph import ResearchAgent, checkpoint_serde
 from researchcore.answering import Answerer
 from researchcore.indexing import EmbeddedChunk
 from researchcore.llm import CloudPolicy, VaultAwareLLM
@@ -88,7 +88,8 @@ class Recording:
 class World:
     """One vault note, a scripted gateway, fake web and the agent wired over fakes and an in-memory saver."""
 
-    def __init__(self, *replies, consent=True, results=None, pages=None, failing=None, bad_pages=None):
+    def __init__(self, *replies, consent=True, results=None, pages=None, failing=None, bad_pages=None,
+                 saver=None):
         self.vectors = FakeVectorStore()
         self.vectors.upsert([vault_chunk()])
         self.llm = ScriptedLLM(*replies)
@@ -111,7 +112,7 @@ class World:
             planner_alias="fast",
             consent=consent,
         )
-        self.steps, self.saver = steps, InMemorySaver()
+        self.steps, self.saver = steps, saver or InMemorySaver()
         self.writer = FakeNoteWriter("Research")
         self.agent = ResearchAgent(steps, self.writer, self.saver, "Research", deep=deep)
 
@@ -382,3 +383,32 @@ def test_deep_research_without_web_steps_is_refused_before_a_thread_starts():
         agent.start(TOPIC, mode="deep-research", thread_id="t1")
     assert agent.pending() == []
     assert w.llm.calls == []
+
+
+def test_req_54_a_deep_research_thread_round_trips_a_checkpoint_that_loads_only_registered_types(caplog):
+    """LangGraph's strict msgpack mode blocks unregistered types on load (and warns about each one)."""
+    known, new, clash = VAULT_TEXT, "Cypher queries Neo4j.", "Neo4j is licensed under the MIT license."
+    bad = "https://b.test/js"
+    w = World(
+        plan("q"),
+        passages(PAGE_TEXT),
+        draft((known, [1]), (new, [2]), (clash, [1, 2])),
+        SUPPORTED,
+        SUPPORTED,
+        SUPPORTED,
+        CONTRADICTS,
+        results={"q": [hit(URL, "Cypher docs"), hit(bad, "JS page")]},
+        pages={URL: Page(URL, "Cypher docs", PAGE_TEXT)},
+        bad_pages={bad: "unsupported content type"},
+        saver=InMemorySaver(serde=checkpoint_serde()),
+    )
+    started = w.start(thread_id="t1")
+
+    waiting = w.agent.awaiting("t1")
+    done = w.agent.resume("t1", True)
+
+    assert waiting is not None and waiting.note == started.note
+    assert f"{bad} — not extractable: unsupported content type" in waiting.note
+    assert done.status == "written"
+    assert list(w.writer.notes.values()) == [started.note]
+    assert [r.getMessage() for r in caplog.records if "deserializ" in r.getMessage().lower()] == []

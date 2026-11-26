@@ -6,7 +6,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from agents.graph import ResearchAgent
+from agents.graph import ResearchAgent, checkpoint_serde
 from agents.settings import AgentSettings
 
 if TYPE_CHECKING:
@@ -60,6 +60,7 @@ def build_agent(settings: AgentSettings, checkpointer: "BaseCheckpointSaver | No
     stack = ExitStack()
     if checkpointer is None:  # `from_conn_string` is a context manager that owns the connection
         checkpointer = stack.enter_context(PostgresSaver.from_conn_string(settings.checkpointer_dsn))
+        checkpointer.serde = checkpoint_serde()  # `from_conn_string` takes no serializer
         checkpointer.setup()
     conn = (settings.neo4j_uri, settings.neo4j_user, settings.neo4j_password)
     vectors, query = Neo4jVectorStore(*conn), Neo4jGraphQuery(*conn)

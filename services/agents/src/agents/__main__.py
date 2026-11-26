@@ -94,6 +94,9 @@ def main(
     decision.add_argument("--reject", dest="approve", action="store_const", const=False)
     commands.add_parser("pending", help="list the threads waiting for approval")
     args = parser.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):  # a redirected stdout on Windows is cp1252; notes hold any text
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     try:
         settings = AgentSettings.from_env(environment(Path(".env"), os.environ) if env is None else env)
     except ValueError as error:

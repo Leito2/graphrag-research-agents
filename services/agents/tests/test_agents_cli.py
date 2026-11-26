@@ -1,6 +1,8 @@
 """`python -m agents` through its public seam: `main(argv, env, build, prompt)` over fakes (design §8)."""
 
+import io
 import json
+import sys
 
 from langgraph.checkpoint.memory import InMemorySaver
 
@@ -379,3 +381,17 @@ def test_req_67_settings_default_and_read_the_planner_extract_and_search_values(
         "reader",
         "http://search:8080",
     )
+
+
+def test_req_67_a_note_a_redirected_windows_stdout_cannot_encode_is_still_shown_and_decided(monkeypatch):
+    raw = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="cp1252"))  # `> file` on Windows
+    rig = Rig(*DEEP_REPLIES)
+
+    code = main(["research", f"{TOPIC} → 漢字"], env=ENV, build=rig.build, prompt=lambda _text: "y")
+
+    sys.stdout.flush()
+    out = raw.getvalue().decode("utf-8")
+    assert code == 0
+    assert "→ 漢字" in out
+    assert "written: " in out

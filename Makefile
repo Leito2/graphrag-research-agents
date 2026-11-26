@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 PROFILE ?= core
-.PHONY: help doctor setup up down test lint fmt index watch report eval-snapshot eval-hidden eval-index eval-generate eval-review eval ask research audit
+.PHONY: help doctor setup up down test lint fmt index watch report eval-snapshot eval-hidden eval-index eval-generate eval-review eval ask research demo audit
 
 help:        ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-11s %s\n", $$1, $$2}'
@@ -41,5 +41,8 @@ ask:         ## Ask Q="question" [MODE=...]; approve the note in the terminal (n
 	uv run python -m agents ask "$(Q)" $(if $(MODE),--mode $(MODE))
 research:    ## Research Q="topic" [MODE=...] in the vault and on the web; approve in the terminal (needs `make up`)
 	uv run python -m agents research "$(Q)" $(if $(MODE),--mode $(MODE))
+demo:        ## Index demo/vault in neo4j-test, run one ask and one research (needs `make up`); decide with scripts/demo.py resume
+	docker compose --profile test up -d neo4j-test
+	uv run python scripts/demo.py
 audit:       ## Implemented in a later milestone (PLAN.md §13)
 	@echo "'$@' arrives in a later milestone — see PLAN.md §13"; exit 1

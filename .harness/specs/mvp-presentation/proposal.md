@@ -89,3 +89,13 @@ The MVP works, but only from this repo's CLI, and only on the author's private v
 - **The demo touching the real vault or its index.** `make demo` reads only `demo/vault` and refuses to run when
   its Neo4j URI is 7687.
 - **The README promising more than the MVP does.** Every claim in it points to a test, a run or a `review.md`.
+
+## Spec gate decisions (2026-11-25)
+1. The MCP servers apply the agents' privacy policy: with `VAULT_CLOUD_CONSENT=false` they return paths, headings and
+   titles only, never note text. Excluded folders and `private` notes are never returned in any form.
+2. The demo indexes into the `neo4j-test` container (port 7688) with its own `.env.demo`. `make demo` wipes and
+   re-indexes 7688 and refuses to run against 7687.
+3. The README's evaluation table uses real numbers. The user first does the 10% human review of the 30 questions,
+   then `make eval` runs B0, B2 and B3 on the real vault through P0's free tiers.
+4. Screenshots: a script in the repo renders the terminal ones from real runs. The Neo4j Browser one is taken in the
+   built-in browser; the user takes the Obsidian ones. The demo vault's topic is retrieval-augmented generation.

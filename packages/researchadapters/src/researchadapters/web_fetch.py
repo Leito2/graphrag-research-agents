@@ -58,8 +58,11 @@ class HttpPageFetcher:
         return self._robots[origin].can_fetch(self._user_agent, url)
 
     def fetch(self, url: str) -> Page:
-        if urlsplit(url).scheme not in ("http", "https"):
+        parts = urlsplit(url)
+        if parts.scheme not in ("http", "https"):
             raise NotExtractable("unsupported scheme")
+        if not parts.hostname:  # search results are untrusted: `https:///x` would reach httpx without a host
+            raise NotExtractable("invalid url")
         if not self._allowed(url):
             raise NotExtractable("robots.txt disallows")
         try:

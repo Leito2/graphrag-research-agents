@@ -70,6 +70,14 @@ def test_req_59_only_http_and_https_urls_are_fetched():
     assert fetcher.seen == []
 
 
+def test_req_61_a_url_without_a_host_is_not_extractable_and_requests_nothing():
+    fetcher = web({})
+    for url in ("https:///robots-less", "http:/a.test/x", "https://"):
+        with pytest.raises(NotExtractable, match="invalid url"):
+            fetcher.fetch(url)
+    assert fetcher.seen == []
+
+
 def test_req_59_robots_txt_that_disallows_blocks_the_page_without_requesting_it():
     robots = httpx.Response(200, text="User-agent: *\nDisallow: /private/")
     fetcher = web({"https://a.test/robots.txt": robots, "https://a.test/private/x": html(),

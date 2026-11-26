@@ -36,3 +36,6 @@ checkpoints/
 Thumbs.db
 .idea/
 .vscode/
+
+# Demo vault: approved research notes are written here by the agents (never committed)
+demo/vault/99 - Research Agent/

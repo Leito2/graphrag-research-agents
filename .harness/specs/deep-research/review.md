@@ -5,7 +5,7 @@ thread `d9095dee13cb49aba32517b39609465d`, 1 vault claim ("You already know") an
 claim supported by the `judge`, approved by the user and written to `99 - Research Agent/`. Verify found three
 bugs in this repo (F8, F9, F10, all fixed) and needed P0's F8 fix (open in the `llm-gateway` repo).
 
-**Reviewed at:** commit `2f554f8`, T1–T9 plus eight fixes (five during apply, three in verify), 2026-11-25. **Scope:** REQ-57 – REQ-67,
+**Reviewed at:** commit `2104c8c`, T1–T9 plus nine fixes (five during apply, four in verify), 2026-11-25. **Scope:** REQ-57 – REQ-67,
 plus system REQ-05, REQ-07, REQ-09, REQ-12, REQ-14 and REQ-21 and GRA-004 REQ-49 – REQ-55 for the
 `deep-research` mode.
 
@@ -13,7 +13,7 @@ plus system REQ-05, REQ-07, REQ-09, REQ-12, REQ-14 and REQ-21 and GRA-004 REQ-49
 
 | Gate | Result |
 |---|---|
-| `uv run pytest -q --cov` | 363 passed, 2 skipped (symlink cases need privilege on Windows); coverage 90% |
+| `uv run pytest -q --cov` | 364 passed, 2 skipped (symlink cases need privilege on Windows); coverage 90% |
 | `uv run pytest -m integration -q` (Neo4j test on 7688, Postgres 17, real e5, pinned SearXNG, P0 mock, local HTTP server with planted pages) | 38 passed |
 | `ruff check`, `lint-imports` | clean; 3 contracts kept (the core imports neither `httpx` nor `trafilatura`) |
 | Real run on the live vault with SearXNG and P0 | written after approval; see "Real run" below |
@@ -88,7 +88,7 @@ decision).
 | F5 | info | REQ-64 and the `guardrail_blocked` path are covered by unit and agent tests only. P0's heuristic does not flag a planted contradiction, and the mock cannot block on demand | accepted |
 | F6 | info | With consent, a flagged claim citing vault and web is searched again on the web only, not on the vault | accepted (REQ-65 wording: "on the web for a claim that cites the web") |
 | F7 | info | The T9 subagent ran `ruff format .` across 60 files during apply | reverted by the user before verify; not committed |
-| F8 | fixed | A search result URL with an http(s) scheme and no host crashed the web round (`ValueError: unknown url type: '/robots.txt'`) | fixed in `d68cbc8`: `NotExtractable("invalid url")`, nothing requested. Test: `test_req_61_a_url_without_a_host_is_not_extractable_and_requests_nothing` |
+| F8 | fixed | A search result URL with an http(s) scheme and no host crashed the web round (`ValueError: unknown url type: '/robots.txt'`) | fixed in `d68cbc8`: `NotExtractable("invalid url")`, nothing requested; and at the source in `2104c8c`: the SearXNG adapter skips results without an absolute http(s) URL, so they take no page slot. Tests: `test_req_59_results_without_an_absolute_http_url_are_skipped`, `test_req_61_a_url_without_a_host_is_not_extractable_and_requests_nothing` |
 | F9 | fixed | `print(note)` raised `UnicodeEncodeError` when stdout is redirected on Windows (cp1252), after the run had reached approval | fixed in `03cc2a7`: the CLI reconfigures stdout and stderr to UTF-8. Test: `test_req_67_a_note_a_redirected_windows_stdout_cannot_encode_is_still_shown_and_decided` |
 | F10 | fixed | Every load of a checkpoint warned "Deserializing unregistered type … will be blocked in a future version" for the research contracts | fixed in `2f554f8`: `checkpoint_serde()` allows LangGraph's safe types plus the `contracts` models only, set on `PostgresSaver`. A blocked type would come back as a dict that `ResearchState` rebuilds, so nothing broke, but every resume logged it. Test: `test_req_54_a_deep_research_thread_round_trips_a_checkpoint_that_loads_only_registered_types` |
 | F11 | open (P0) | P0 F8 (GRA-004 review): a Groq 400 about JSON ends the chain. It stopped the first two real runs at the Planner | fix written in the `llm-gateway` working tree by its own session, not committed yet |

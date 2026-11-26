@@ -161,3 +161,32 @@ def test_req_09_a_host_that_does_not_resolve_is_unreachable():
 def test_local_addresses_can_be_allowed_for_a_local_test_server():
     page = web({"http://127.0.0.1:9/x": html()}, resolve=lambda h: ["127.0.0.1"], allow_private=True)
     assert page.fetch("http://127.0.0.1:9/x").title == "Graph databases explained"
+
+
+def test_req_59_a_body_past_the_byte_cap_is_not_extractable_and_is_not_read_to_the_end():
+    read = []
+
+    def body():
+        for n in range(10):
+            read.append(n)
+            yield b"x" * 50
+
+    big = httpx.Response(200, content=body(), headers={"content-type": "text/plain"})
+    with pytest.raises(NotExtractable, match="^too large$"):
+        web({"https://a.test/big": big}, max_bytes=120).fetch("https://a.test/big")
+    assert len(read) < 10
+
+
+def test_req_59_a_page_that_drips_past_the_total_deadline_is_a_timeout_even_if_each_read_is_fast():
+    now = [0.0]
+
+    def body():
+        for _ in range(100):
+            now[0] += 4.0  # each chunk arrives in time for the per-read timeout, the page never ends
+            yield b"x"
+
+    drip = httpx.Response(200, content=body(), headers={"content-type": "text/plain"})
+    fetcher = web({"https://a.test/drip": drip}, timeout=10.0, clock=lambda: now[0])
+    with pytest.raises(NotExtractable, match="^timeout$"):
+        fetcher.fetch("https://a.test/drip")
+    assert now[0] < 100.0

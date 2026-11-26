@@ -10,7 +10,7 @@ from agents.graph import ResearchAgent, checkpoint_serde
 from researchcore.answering import Answerer
 from researchcore.indexing import EmbeddedChunk
 from researchcore.llm import CloudPolicy, VaultAwareLLM
-from researchcore.ports import Completion, LLMOutputError, Page, SearchResult
+from researchcore.ports import Completion, LLMOutputError, Page, SearchResult, UntrustedContentBlocked
 from researchcore.research.ask import AskSteps
 from researchcore.research.audit import FactAuditor
 from researchcore.research.deep import DeepSteps, build_research_messages
@@ -358,6 +358,15 @@ def test_req_53_approving_a_deep_research_note_writes_one_note_and_rejecting_wri
     other = one_page_world(*replies)
     assert other.agent.resume(other.start().thread_id, approved=False).status == "rejected"
     assert other.writer.notes == {}
+
+
+def test_req_61_a_draft_the_gateway_blocks_as_injection_ends_at_approval_with_a_degraded_note():
+    w = one_page_world(plan("q"), passages(PAGE_TEXT), UntrustedContentBlocked("guardrail_blocked"))
+
+    outcome = w.start()
+
+    assert outcome.status == "awaiting_approval"
+    assert "draft" in outcome.degraded_steps
 
 
 def test_req_54_resume_after_the_gateway_fails_in_the_web_round_repeats_no_completed_step():

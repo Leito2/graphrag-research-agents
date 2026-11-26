@@ -6,7 +6,7 @@ import pytest
 from researchcore.answering import Claim
 from researchcore.indexing import EmbeddedChunk
 from researchcore.llm import CloudPolicy, ConsentRequired, ExcludedContent, VaultAwareLLM
-from researchcore.ports import Completion, LLMOutputError
+from researchcore.ports import Completion, LLMOutputError, UntrustedContentBlocked
 from researchcore.research.audit import FactAuditor
 from researchcore.research.contracts import Evidence
 from researchcore.testing import FakeGraphQuery, FakeGraphStore, FakeVectorStore, ScriptedLLM
@@ -327,6 +327,14 @@ def test_req_64_the_judge_call_carries_vault_text_and_names_only_vault_notes_as_
 def test_req_64_no_usable_verdict_adds_no_finding_and_reports_degraded(reply):
     s = Setup(reply)
     assert s.auditor.contradictions([Claim("x", both())]) == ([], True)
+
+
+def test_req_64_a_judge_call_the_gateway_blocks_as_injection_has_no_verdict_and_stops_nothing():
+    blocked = UntrustedContentBlocked("guardrail_blocked")
+    e, w = both()
+    assert Setup(blocked).auditor.contradictions([Claim("x", (e, w))]) == ([], True)
+    [finding] = Setup(blocked).auditor.audit([Claim("x", (w,))])
+    assert (finding.kind, finding.severity) == ("unverified", "high")
 
 
 def test_req_64_fenced_judge_json_is_accepted():

@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from researchcore.answering.prompt import SCHEMA, build_messages
-from researchcore.ports import LLMOutputError
+from researchcore.ports import LLMOutputError, UntrustedContentBlocked
 
 if TYPE_CHECKING:
     from researchcore.llm import VaultAwareLLM
@@ -69,8 +69,8 @@ class Answerer:
                 json_schema=SCHEMA,
                 untrusted=any(e.untrusted for e in evidence),
             )
-        except LLMOutputError:
-            return Answer(error="invalid_output")  # no valid JSON even after the gateway's repair
+        except (LLMOutputError, UntrustedContentBlocked):  # no valid JSON after repair, or blocked
+            return Answer(error="invalid_output")
         try:
             data = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", done.text.strip()))
             raw_claims = [] if data.get("insufficient_evidence") else list(data.get("claims") or [])

@@ -14,7 +14,7 @@ import json
 import re
 from typing import TYPE_CHECKING
 
-from researchcore.ports import LLMOutputError
+from researchcore.ports import LLMOutputError, UntrustedContentBlocked
 from researchcore.research.contracts import AuditFinding
 
 if TYPE_CHECKING:
@@ -125,7 +125,7 @@ class FactAuditor:
                 untrusted=any(e.untrusted for e in claim.evidence),
             )
             data = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", done.text.strip()))
-        except (LLMOutputError, ValueError):
+        except (LLMOutputError, UntrustedContentBlocked, ValueError):
             return None
         if done.degraded or not isinstance(data, dict) or not isinstance(data.get(key), bool):
             return None

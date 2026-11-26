@@ -304,21 +304,21 @@
     {
       "id": "ADR-035",
       "title": "MCP tool logic (validation, disclosure, result shapes) lives in researchcore/tools; services/mcp is a thin FastMCP adapter and the core never imports mcp",
-      "status": "proposed",
+      "status": "accepted",
       "date": "2026-11-25",
       "source": ".harness/specs/mvp-presentation/design.md"
     },
     {
       "id": "ADR-036",
       "title": "The demo runs on neo4j-test (7688) and the Postgres schema demo; scripts/demo.py refuses the main index and demo threads resume only through it",
-      "status": "proposed",
+      "status": "accepted",
       "date": "2026-11-25",
       "source": ".harness/specs/mvp-presentation/design.md"
     },
     {
       "id": "ADR-037",
       "title": "Terminal screenshots are SVG rendered with rich from real run transcripts",
-      "status": "proposed",
+      "status": "accepted",
       "date": "2026-11-25",
       "source": ".harness/specs/mvp-presentation/design.md"
     }

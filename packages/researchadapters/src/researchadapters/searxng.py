@@ -5,6 +5,7 @@ carries the query text.
 """
 import time
 from collections.abc import Callable
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -44,7 +45,16 @@ class SearxngSearch:
         if not isinstance(payload, dict):
             raise SearchUnavailable("searxng answered invalid JSON")
         results = [SearchResult(item["url"], item.get("title") or "", item.get("content") or "")
-                   for item in payload.get("results") or [] if isinstance(item, dict) and item.get("url")]
+                   for item in payload.get("results") or []
+                   if isinstance(item, dict) and _absolute(item.get("url"))]
         engines = [entry[0] for entry in payload.get("unresponsive_engines") or []
                    if isinstance(entry, (list, tuple)) and entry]
         return SearchResults(results=results, unresponsive=list(dict.fromkeys(engines)))
+
+
+def _absolute(url: object) -> bool:
+    """Only absolute http(s) URLs are results: some engines hand back relative `/go/...` redirects."""
+    if not isinstance(url, str):
+        return False
+    parts = urlsplit(url)
+    return parts.scheme in ("http", "https") and bool(parts.hostname)

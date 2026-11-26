@@ -51,6 +51,16 @@ def test_req_59_results_use_content_as_snippet_and_skip_entries_without_url():
     assert found.unresponsive == []
 
 
+def test_req_59_results_without_an_absolute_http_url_are_skipped():
+    handler = answer({"results": [
+        {"url": "/go/v1/AaIu", "title": "engine redirect"},
+        {"url": "https:///x", "title": "no host"},
+        {"url": "ftp://a.test/f", "title": "ftp"},
+        {"url": "http://c.test/z", "title": "C"},
+    ]})
+    assert searxng(handler).search("q").results == [SearchResult("http://c.test/z", "C", "")]
+
+
 def test_req_06_unresponsive_engines_keep_names_only_without_duplicates_in_order():
     handler = answer({"results": [], "unresponsive_engines": [
         ["brave", "HTTP error"], ["bing", "timeout"], ["brave", "CAPTCHA"]]})

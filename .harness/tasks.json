@@ -55,7 +55,7 @@
     {
       "id": "GRA-006",
       "title": "MVP close — read-only MCP servers, demo vault, make demo and the portfolio README",
-      "phase": "spec",
+      "phase": "design",
       "status": "in_progress",
       "spec_dir": ".harness/specs/mvp-presentation",
       "mode": "interactive",

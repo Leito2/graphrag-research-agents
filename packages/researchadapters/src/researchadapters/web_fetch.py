@@ -17,6 +17,9 @@ import trafilatura
 from researchcore.ports import NotExtractable, Page
 
 
+MAX_REDIRECTS = 5
+
+
 class HttpPageFetcher:
     def __init__(self, timeout: float = 10.0, transport: httpx.BaseTransport | None = None,
                  user_agent: str = "graphrag-research-agents/0.1",
@@ -26,7 +29,7 @@ class HttpPageFetcher:
         `max_bytes` caps the body; `timeout` is also the whole-page deadline, measured by `clock`."""
         self._user_agent, self._resolve, self._allow_private = user_agent, resolve or _resolve, allow_private
         self._max_bytes, self._timeout, self._clock = max_bytes, timeout, clock
-        self._client = httpx.Client(timeout=timeout, transport=transport, follow_redirects=True,
+        self._client = httpx.Client(timeout=timeout, transport=transport, follow_redirects=False,
                                     max_redirects=5, headers={"User-Agent": user_agent},
                                     event_hooks={"request": [self._check_address]})
         self._robots: dict[str, RobotFileParser] = {}
@@ -52,7 +55,7 @@ class HttpPageFetcher:
             rules = RobotFileParser()
             lines: list[str] = []                 # no rules (4xx, 5xx, unreachable) allows everything
             try:
-                response = self._client.get(f"{origin}/robots.txt")
+                response = self._client.get(f"{origin}/robots.txt", follow_redirects=True)
                 if response.status_code == 200:
                     lines = response.text.splitlines()
             except httpx.HTTPError:
@@ -61,7 +64,8 @@ class HttpPageFetcher:
             self._robots[origin] = rules
         return self._robots[origin].can_fetch(self._user_agent, url)
 
-    def fetch(self, url: str) -> Page:
+    def _check_url(self, url: str) -> None:
+        """Scheme, host and robots.txt of one hop: a redirect target gets the same checks as the first URL."""
         parts = urlsplit(url)
         if parts.scheme not in ("http", "https"):
             raise NotExtractable("unsupported scheme")
@@ -69,17 +73,27 @@ class HttpPageFetcher:
             raise NotExtractable("invalid url")
         if not self._allowed(url):
             raise NotExtractable("robots.txt disallows")
+
+    def fetch(self, url: str) -> Page:
         deadline = self._clock() + self._timeout
+        final_url = url
         try:
-            with self._client.stream("GET", url) as response:
-                if response.status_code != 200:
-                    raise NotExtractable(f"HTTP {response.status_code}")
-                kind = response.headers.get("content-type", "").split(";")[0].strip().lower()
-                if kind not in ("text/plain", "text/html"):
-                    raise NotExtractable("unsupported content type")
-                body = self._read(response, deadline)
-                final_url = str(response.url)
-                raw = body.decode(response.encoding or "utf-8", errors="replace")
+            for _ in range(MAX_REDIRECTS + 1):  # redirects are followed by hand, so each hop is checked
+                self._check_url(final_url)
+                with self._client.stream("GET", final_url) as response:
+                    if response.has_redirect_location:
+                        final_url = str(response.url.join(response.headers["location"]))
+                        continue
+                    if response.status_code != 200:
+                        raise NotExtractable(f"HTTP {response.status_code}")
+                    kind = response.headers.get("content-type", "").split(";")[0].strip().lower()
+                    if kind not in ("text/plain", "text/html"):
+                        raise NotExtractable("unsupported content type")
+                    body = self._read(response, deadline)
+                    raw = body.decode(response.encoding or "utf-8", errors="replace")
+                    break
+            else:
+                raise NotExtractable("too many redirects")
         except httpx.TimeoutException as error:
             raise NotExtractable("timeout") from error
         except httpx.HTTPError as error:

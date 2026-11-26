@@ -190,3 +190,21 @@ def test_req_59_a_page_that_drips_past_the_total_deadline_is_a_timeout_even_if_e
     with pytest.raises(NotExtractable, match="^timeout$"):
         fetcher.fetch("https://a.test/drip")
     assert now[0] < 100.0
+
+
+def test_req_59_a_redirect_to_a_page_that_robots_txt_disallows_is_not_requested():
+    redirect = httpx.Response(302, headers={"location": "https://b.test/private/x"})
+    robots = httpx.Response(200, text="User-agent: *\nDisallow: /private/")
+    fetcher = web({"https://a.test/x": redirect, "https://b.test/robots.txt": robots,
+                   "https://b.test/private/x": html()})
+    with pytest.raises(NotExtractable, match="robots.txt disallows"):
+        fetcher.fetch("https://a.test/x")
+    assert "https://b.test/private/x" not in [str(request.url) for request in fetcher.seen]
+
+
+def test_req_59_more_than_five_redirects_are_not_extractable():
+    loop = httpx.Response(302, headers={"location": "https://a.test/loop"})
+    fetcher = web({"https://a.test/loop": loop})
+    with pytest.raises(NotExtractable, match="^too many redirects$"):
+        fetcher.fetch("https://a.test/loop")
+    assert len([r for r in fetcher.seen if r.url.path == "/loop"]) == 6

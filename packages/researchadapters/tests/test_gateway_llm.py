@@ -74,6 +74,18 @@ def test_other_errors_keep_their_status_and_code_and_never_leak_the_key():
     assert "secret" not in str(info.value)
 
 
+def test_req_61_a_rejected_request_is_the_core_port_error_with_its_status():
+    from researchcore.ports import LLMRequestRejected
+
+    def handler(request):
+        error = {"message": "Failed to validate JSON", "code": "invalid_request"}
+        return httpx.Response(400, json={"error": error})
+
+    with pytest.raises(LLMRequestRejected) as info:
+        gateway(handler).complete("extract", [])
+    assert info.value.status == 400 and isinstance(info.value, GatewayRequestError)
+
+
 def test_a_reply_without_valid_json_is_an_llm_output_error():
     from researchcore.ports import LLMOutputError
 

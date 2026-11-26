@@ -109,6 +109,17 @@ class UntrustedContentBlocked(RuntimeError):
     """The gateway refused a request because its untrusted content looks like a prompt injection (REQ-61)."""
 
 
+class LLMRequestRejected(RuntimeError):
+    """The gateway refused a request outright (4xx other than a blocked prompt); `status` is its HTTP code.
+
+    401 and 403 mean the credentials or the alias are wrong: no later call will do better.
+    """
+
+    def __init__(self, status: int, message: str = ""):
+        super().__init__(message or f"request rejected ({status})")
+        self.status = status
+
+
 class LLM(Protocol):
     """Every language-model call goes through the llm-gateway (ADR-008), by alias, never by model."""
 

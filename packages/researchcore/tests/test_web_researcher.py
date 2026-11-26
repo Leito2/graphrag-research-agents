@@ -4,7 +4,14 @@ import json
 import pytest
 
 from researchcore.llm import CloudPolicy, VaultAwareLLM
-from researchcore.ports import Completion, LLMOutputError, Page, SearchResult, UntrustedContentBlocked
+from researchcore.ports import (
+    Completion,
+    LLMOutputError,
+    LLMRequestRejected,
+    Page,
+    SearchResult,
+    UntrustedContentBlocked,
+)
 from researchcore.research.contracts import SubQuestion
 from researchcore.research.web import WebResearcher
 from researchcore.testing import FakePageFetcher, FakeWebSearch, ScriptedLLM
@@ -143,6 +150,29 @@ def test_req_61_failed_extraction_is_not_extractable_and_degrades_the_step(reply
     result = researcher.round(queries("q1"))
     assert [(d.url, d.reason) for d in result.dropped] == [(url, "not extractable: extraction failed")]
     assert result.degraded
+
+
+def test_req_61_a_page_whose_extract_call_the_gateway_rejects_is_dropped_and_the_round_goes_on():
+    urls = ["https://a.test/1", "https://a.test/2"]
+    researcher, _, _, _ = build(
+        {"q1": [hit(u) for u in urls]},
+        {u: page(u) for u in urls},
+        replies=[LLMRequestRejected(400, "Failed to validate JSON"), relevant("fine")],
+    )
+    result = researcher.round(queries("q1"))
+    assert [(d.url, d.reason) for d in result.dropped] == [(urls[0], "not extractable: extraction failed")]
+    assert [e.locator for e in result.evidence] == [urls[1]]
+    assert result.degraded
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_req_61_a_gateway_rejection_for_credentials_ends_the_round(status):
+    url = "https://a.test/1"
+    researcher, _, _, _ = build(
+        {"q1": [hit(url)]}, {url: page(url)}, replies=[LLMRequestRejected(status, "bad key")]
+    )
+    with pytest.raises(LLMRequestRejected):
+        researcher.round(queries("q1"))
 
 
 def test_req_61_other_errors_propagate():

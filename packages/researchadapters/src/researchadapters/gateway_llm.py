@@ -5,7 +5,7 @@ last resort in `X-Gateway-Degraded` (ADR-018). The mock is always treated as deg
 """
 import httpx
 
-from researchcore.ports import Completion, LLMOutputError, UntrustedContentBlocked
+from researchcore.ports import Completion, LLMOutputError, LLMRequestRejected, UntrustedContentBlocked
 
 _UNAVAILABLE = {402, 503, 504}          # budget exhausted, no provider left, total timeout
 
@@ -18,10 +18,10 @@ class InvalidStructuredOutput(LLMOutputError):
     """502 invalid_structured_output: no link produced JSON matching the schema, even after one repair."""
 
 
-class GatewayRequestError(RuntimeError):
+class GatewayRequestError(LLMRequestRejected):
     def __init__(self, status: int, code: str, message: str):
-        super().__init__(f"llm-gateway rejected the request ({status} {code}): {message}")
-        self.status, self.code = status, code
+        super().__init__(status, f"llm-gateway rejected the request ({status} {code}): {message}")
+        self.code = code
 
 
 def _error(response: httpx.Response) -> tuple[str, str]:

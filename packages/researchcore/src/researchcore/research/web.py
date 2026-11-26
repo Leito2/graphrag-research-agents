@@ -13,7 +13,13 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from researchcore.ports import LLMOutputError, NotExtractable, SearchUnavailable, UntrustedContentBlocked
+from researchcore.ports import (
+    LLMOutputError,
+    LLMRequestRejected,
+    NotExtractable,
+    SearchUnavailable,
+    UntrustedContentBlocked,
+)
 from researchcore.research.contracts import DroppedPage, Evidence
 
 if TYPE_CHECKING:
@@ -141,6 +147,10 @@ class WebResearcher:
             return "injection"
         except LLMOutputError:
             return None
+        except LLMRequestRejected as error:
+            if error.status in (401, 403):  # the key or the alias is wrong: the next page would fail too
+                raise
+            return None  # this page's request was refused: drop the page, keep the round
         if _INJECTION_FLAGS & set(done.flags):
             return "injection"
         try:

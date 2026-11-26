@@ -5,7 +5,7 @@ thread `d9095dee13cb49aba32517b39609465d`, 1 vault claim ("You already know") an
 claim supported by the `judge`, approved by the user and written to `99 - Research Agent/`. Verify found three
 bugs in this repo (F8, F9, F10, all fixed) and needed P0's F8 fix (open in the `llm-gateway` repo).
 
-**Reviewed at:** commit `2104c8c`, T1–T9 plus nine fixes (five during apply, four in verify), 2026-11-25. **Scope:** REQ-57 – REQ-67,
+**Reviewed at:** commit `ed3a5bd`, T1–T9 plus thirteen fixes (five during apply, eight in verify), 2026-11-25. **Scope:** REQ-57 – REQ-67,
 plus system REQ-05, REQ-07, REQ-09, REQ-12, REQ-14 and REQ-21 and GRA-004 REQ-49 – REQ-55 for the
 `deep-research` mode.
 
@@ -13,7 +13,7 @@ plus system REQ-05, REQ-07, REQ-09, REQ-12, REQ-14 and REQ-21 and GRA-004 REQ-49
 
 | Gate | Result |
 |---|---|
-| `uv run pytest -q --cov` | 364 passed, 2 skipped (symlink cases need privilege on Windows); coverage 90% |
+| `uv run pytest -q --cov` | 374 passed, 2 skipped (symlink cases need privilege on Windows); coverage 90.05% |
 | `uv run pytest -m integration -q` (Neo4j test on 7688, Postgres 17, real e5, pinned SearXNG, P0 mock, local HTTP server with planted pages) | 38 passed |
 | `ruff check`, `lint-imports` | clean; 3 contracts kept (the core imports neither `httpx` nor `trafilatura`) |
 | Real run on the live vault with SearXNG and P0 | written after approval; see "Real run" below |
@@ -95,3 +95,8 @@ decision).
 | F12 | minor | The note's `#` heading cuts the topic at 80 characters mid-word ("…retrieval-augmented generati") | open; cosmetic |
 | F13 | minor | A claim can cite the same heading twice when the draft lists two chunks of it | open; dedupe citations in `note.render` |
 | F14 | info | The whole `fast` chain answered invalid structured output for the Planner on this topic | accepted: the Planner degrades to the topic text (REQ-57); `PLANNER_ALIAS` can point elsewhere |
+| F15 | fixed | `/code-review`: P0 blocking the draft or a judge call as an injection (`UntrustedContentBlocked`) ended the run with a traceback | fixed in `b944d53`: a blocked draft is a degraded `draft` step; a blocked judge call has no verdict. Tests: `test_req_61_a_draft_the_gateway_blocks_as_injection_ends_at_approval_with_a_degraded_note`, `test_req_64_a_judge_call_the_gateway_blocks_as_injection_has_no_verdict_and_stops_nothing` |
+| F16 | fixed | `/code-review`: the 10 s page timeout applied per read, and the body had no size cap | fixed in `a369972`: the page is streamed, refused past 2 MB, and cut at a whole-page deadline. Tests: `test_req_59_a_body_past_the_byte_cap_*`, `test_req_59_a_page_that_drips_past_the_total_deadline_*` |
+| F17 | fixed | `/code-review`: robots.txt was not checked on a redirect target | fixed in `19fda02` (+ `5158761`, import order): redirects are followed by hand, at most 5, with robots.txt and the address check on every hop. Tests: `test_req_59_a_redirect_to_a_page_that_robots_txt_disallows_is_not_requested`, `test_req_59_more_than_five_redirects_are_not_extractable` |
+| F18 | fixed | `/code-review`: a non-auth 400 on one page's extract call ended the whole run | fixed in `ed3a5bd`: the port error `LLMRequestRejected(status)` (`GatewayRequestError` subclasses it); that page is dropped, while 401 and 403 still end the run. Tests: `test_req_61_a_page_whose_extract_call_the_gateway_rejects_*`, `test_req_61_a_gateway_rejection_for_credentials_ends_the_round`, `test_req_61_a_rejected_request_is_the_core_port_error_with_its_status` |
+| F19 | minor | `/code-review` nits, open: P0 injection flags on the draft completion are not acted on; one unresponsive SearXNG engine degrades the note's confidence; without consent a targeted web query is model-written claim text; untrusted text can contain the `<<< >>>` delimiters; a robots.txt answering 401 or 403 allows everything | open; follow-ups |

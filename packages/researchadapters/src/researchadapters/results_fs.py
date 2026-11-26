@@ -54,6 +54,15 @@ class FsResults:
                 candidates.append((path.stat().st_mtime, data))
         return max(candidates, key=lambda item: item[0])[1] if candidates else None
 
+    def latest_scored(self, mode: str) -> dict | None:
+        """The newest valid result of `mode` (an invalid run's scores are not results)."""
+        candidates = []
+        for path in self._results.glob("*.json") if self._results.exists() else []:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if data.get("mode") == mode and data.get("valid"):
+                candidates.append((path.stat().st_mtime, data))
+        return max(candidates, key=lambda item: item[0])[1] if candidates else None
+
     @staticmethod
     def _log_mlflow(result: RunResult) -> None:
         if not os.environ.get("MLFLOW_TRACKING_URI"):

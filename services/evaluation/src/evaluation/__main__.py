@@ -1,7 +1,8 @@
-"""`python -m evaluation snapshot|hidden-links|index|generate|review|run`: evaluation harness (GRA-002)."""
+"""`python -m evaluation snapshot|hidden-links|index|generate|review|communities|run|summary` (GRA-002)."""
 
 import argparse
 import datetime
+import json
 import os
 import sys
 from collections.abc import Callable, Mapping
@@ -24,6 +25,7 @@ from researchcore.eval.questions import (
 )
 from researchcore.eval.run import Judge, run_evaluation
 from researchcore.eval.snapshot import eligible_notes, require_unchanged
+from researchcore.eval.summary import MODES, summarize
 
 
 def _snapshot(rt: EvalRuntime, args: argparse.Namespace) -> int:
@@ -147,6 +149,20 @@ def _run(rt: EvalRuntime, args: argparse.Namespace) -> int:
     return 0 if result.valid else 1
 
 
+def _summary(rt: EvalRuntime, args: argparse.Namespace) -> int:
+    runs = {mode: rt.results.latest_scored(mode) for mode in MODES}
+    try:
+        summary = summarize({m: r for m, r in runs.items() if r}, datetime.date.today().isoformat())
+    except ValueError as error:  # MissingRun is one: nothing is written
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    path = rt.settings.repo_root / args.out
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
+    print(f"summary of {', '.join(MODES)} written to {path}")
+    return 0
+
+
 def main(
     argv: list[str] | None = None,
     env: Mapping[str, str] | None = None,
@@ -179,6 +195,8 @@ def main(
     run.add_argument("--version", required=True)
     run.add_argument("--mode", default="vector")
     run.add_argument("--run-id")
+    summ = commands.add_parser("summary", help="write the aggregate scores of B0, B2 and B3 for the README")
+    summ.add_argument("--out", default="docs/results/eval-summary.json")
     args = parser.parse_args(argv)
     try:
         settings = EvalSettings.from_env(
@@ -197,6 +215,7 @@ def main(
             "review": _review,
             "run": _run,
             "communities": _communities,
+            "summary": _summary,
         }
         return commands_by_name[args.command](runtime, args)
     finally:

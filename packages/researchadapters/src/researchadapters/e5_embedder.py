@@ -6,6 +6,8 @@ LLM call, so no vault text leaves the machine for indexing (REQ-13, REQ-21).
 import os
 from pathlib import Path
 
+from researchcore.ports import StoreUnavailable
+
 DEFAULT_MODEL = "intfloat/multilingual-e5-small"
 _DIM = 384
 _REGISTERED: set[str] = set()          # fastembed refuses to register the same custom model twice
@@ -25,18 +27,24 @@ class E5Embedder:
 
     def _load(self):
         if self._model is None:
-            from fastembed import TextEmbedding
-            from fastembed.common.model_description import ModelSource, PoolingType
-
-            # fastembed ships only the large e5 variant (2.24 GB), so the small one is registered by hand
-            # from its official ONNX export, with mean pooling and normalization like the original model.
-            if self._name not in _REGISTERED:
-                TextEmbedding.add_custom_model(
-                    model=self._name, pooling=PoolingType.MEAN, normalization=True,
-                    sources=ModelSource(hf=self._name), dim=_DIM, model_file="onnx/model.onnx")
-                _REGISTERED.add(self._name)
-            self._model = TextEmbedding(model_name=self._name, cache_dir=self._cache_dir)
+            try:
+                self._model = self._download_or_open()
+            except Exception as error:  # noqa: BLE001 - missing model, no network, corrupt cache: all "unavailable"
+                raise StoreUnavailable("embedder", f"cannot load {self._name}: {error}") from error
         return self._model
+
+    def _download_or_open(self):
+        from fastembed import TextEmbedding
+        from fastembed.common.model_description import ModelSource, PoolingType
+
+        # fastembed ships only the large e5 variant (2.24 GB), so the small one is registered by hand
+        # from its official ONNX export, with mean pooling and normalization like the original model.
+        if self._name not in _REGISTERED:
+            TextEmbedding.add_custom_model(
+                model=self._name, pooling=PoolingType.MEAN, normalization=True,
+                sources=ModelSource(hf=self._name), dim=_DIM, model_file="onnx/model.onnx")
+            _REGISTERED.add(self._name)
+        return TextEmbedding(model_name=self._name, cache_dir=self._cache_dir)
 
     def _embed(self, prefix: str, texts: list[str]) -> list[list[float]]:
         if not texts:

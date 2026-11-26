@@ -3,8 +3,7 @@
 The graph adapter creates the Chunk node and its HAS_CHUNK edge; this adapter fills in the text and the vector
 with the same MERGE by id, so it does not matter which store writes first (ADR-014 writes vectors first).
 """
-from neo4j import GraphDatabase
-
+from researchadapters.neo4j_driver import connect, raises_store_unavailable
 from researchcore.indexing.model import EmbeddedChunk, Hit
 
 INDEX_NAME = "chunk_embedding"
@@ -16,12 +15,20 @@ def vector_index_cypher() -> str:
             "OPTIONS {indexConfig: {`vector.dimensions`: $dim, `vector.similarity_function`: 'cosine'}}")
 
 
+@raises_store_unavailable
 class Neo4jVectorStore:
-    def __init__(self, uri: str, user: str, password: str, database: str | None = None):
+    def __init__(
+        self,
+        uri: str,
+        user: str,
+        password: str,
+        database: str | None = None,
+        max_retry_seconds: float | None = None,
+    ):
         # db.index.vector.queryNodes is deprecated for the SEARCH clause in Neo4j 2026; until the query
         # moves to SEARCH, keep the per-query deprecation notice out of the CLI output.
-        self._driver = GraphDatabase.driver(
-            uri, auth=(user, password), notifications_disabled_classifications=["DEPRECATION"]
+        self._driver = connect(
+            uri, user, password, max_retry_seconds, notifications_disabled_classifications=["DEPRECATION"]
         )
         self._db = database
 

@@ -2,7 +2,7 @@
 
 import pytest
 
-from researchcore.indexing import EmbeddedChunk, Gap, NoteGraph, ResolvedLink
+from researchcore.indexing import EmbeddedChunk, Gap, NoteGraph, NoteInfo, ResolvedLink
 from researchcore.testing import FakeGraphQuery, FakeGraphStore, FakeVectorStore
 
 
@@ -56,7 +56,9 @@ def world(request):
     )
     for path in ("B.md", "C.md"):
         graph.upsert_note(note(path))
-    graph.upsert_note(note("D.md", to("A.md"), to("C.md")))
+    graph.upsert_note(note("D.md", to("A.md"), to("C.md"), to("G.md"), to("H.md")))
+    graph.upsert_note(note("G.md", tags=("ml/nlp",)))
+    graph.upsert_note(note("H.md", tags=("mlops",)))
     graph.upsert_note(note("E.md", to("C.md"), tags=("ml",)))
     graph.upsert_note(note("F.md", to("C.md"), to("E.md")))
     vectors.upsert([chunk(p, i) for p in ("A.md", "B.md", "C.md", "D.md") for i in (0, 1)])
@@ -92,3 +94,21 @@ def test_req_46_tools_answer_with_bounded_rows(world):
     assert world.unresolved(limit=10) == [Gap("ghost", 1)]
     central = world.central(limit=2)
     assert central[0][0] == "C.md" and len(central) == 2  # four notes link to C
+
+
+def test_req_72_notes_by_tag_includes_nested_tags_ordered_by_path_and_bounded(world):
+    assert world.notes_by_tag("ml", limit=10) == ["A.md", "E.md", "G.md"]  # "ml/nlp" yes, "mlops" no
+    assert world.notes_by_tag("ml", limit=2) == ["A.md", "E.md"]
+    assert world.notes_by_tag("mlops", limit=10) == ["H.md"]
+    assert world.notes_by_tag("ml/nlp", limit=10) == ["G.md"]
+    assert world.notes_by_tag("nope", limit=10) == []
+
+
+def test_req_72_note_infos_answer_only_for_indexed_notes(world):
+    infos = world.note_infos(["A.md", "B.md", "G.md", "Ghost.md", "Course"])
+    assert infos == {
+        "A.md": NoteInfo("A.md", "A", ("ml",)),
+        "B.md": NoteInfo("B.md", "B", ()),
+        "G.md": NoteInfo("G.md", "G", ("ml/nlp",)),
+    }
+    assert world.note_infos([]) == {}

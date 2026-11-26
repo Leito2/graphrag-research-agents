@@ -7,8 +7,7 @@ left out. Summaries move to the new communities only when the members and their 
 
 import uuid
 
-from neo4j import GraphDatabase
-
+from researchadapters.neo4j_driver import connect, raises_store_unavailable
 from researchcore.communities import Community, fingerprint, members_hash
 
 PROJECT = (
@@ -22,9 +21,17 @@ LEIDEN = (
 DROP = "CALL gds.graph.drop($graph, false) YIELD graphName RETURN graphName"
 
 
+@raises_store_unavailable
 class Neo4jCommunityStore:
-    def __init__(self, uri: str, user: str, password: str, database: str | None = None):
-        self._driver = GraphDatabase.driver(uri, auth=(user, password))
+    def __init__(
+        self,
+        uri: str,
+        user: str,
+        password: str,
+        database: str | None = None,
+        max_retry_seconds: float | None = None,
+    ):
+        self._driver = connect(uri, user, password, max_retry_seconds)
         self._db = database
 
     def close(self) -> None:

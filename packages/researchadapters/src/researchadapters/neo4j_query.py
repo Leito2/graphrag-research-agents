@@ -6,9 +6,8 @@ PageRank uses a temporary GDS projection that is dropped right after (catalog on
 
 import uuid
 
-from neo4j import GraphDatabase
-
-from researchcore.indexing.model import EmbeddedChunk, Gap
+from researchadapters.neo4j_driver import connect, raises_store_unavailable
+from researchcore.indexing.model import EmbeddedChunk, Gap, NoteInfo
 
 NEIGHBORS = (
     "UNWIND $notes AS seed "
@@ -54,14 +53,44 @@ CENTRAL = (
     "WITH gds.util.asNode(nodeId) AS n, score WHERE n.hash IS NOT NULL "
     "RETURN n.path AS path, score ORDER BY score DESC, path LIMIT $limit"
 )
+BY_TAG = (
+    "MATCH (n:Note)-[:TAGGED]->(t:Tag) "
+    "WHERE n.hash IS NOT NULL AND (t.name = $tag OR t.name STARTS WITH $nested) "
+    "RETURN DISTINCT n.path AS path ORDER BY path LIMIT $limit"
+)
+NOTE_INFOS = (
+    "MATCH (n:Note) WHERE n.path IN $paths AND n.hash IS NOT NULL "
+    "OPTIONAL MATCH (n)-[:TAGGED]->(t:Tag) "
+    "RETURN n.path AS path, n.title AS title, [x IN collect(t.name) WHERE x IS NOT NULL] AS tags "
+    "LIMIT $limit"
+)
 DROP_PROJECTION = "CALL gds.graph.drop($graph, false) YIELD graphName RETURN graphName"
-READ_QUERIES = (NEIGHBORS, TAG_NEIGHBORS, CHUNKS, BACKLINKS, SHORTEST_PATH, ORPHANS, UNRESOLVED, CENTRAL)
+READ_QUERIES = (
+    NEIGHBORS,
+    TAG_NEIGHBORS,
+    CHUNKS,
+    BACKLINKS,
+    SHORTEST_PATH,
+    ORPHANS,
+    UNRESOLVED,
+    CENTRAL,
+    BY_TAG,
+    NOTE_INFOS,
+)
 _MAX_CHUNKS = 2000
 
 
+@raises_store_unavailable
 class Neo4jGraphQuery:
-    def __init__(self, uri: str, user: str, password: str, database: str | None = None):
-        self._driver = GraphDatabase.driver(uri, auth=(user, password))
+    def __init__(
+        self,
+        uri: str,
+        user: str,
+        password: str,
+        database: str | None = None,
+        max_retry_seconds: float | None = None,
+    ):
+        self._driver = connect(uri, user, password, max_retry_seconds)
         self._db = database
 
     def close(self) -> None:
@@ -109,6 +138,13 @@ class Neo4jGraphQuery:
 
     def unresolved(self, limit: int) -> list[Gap]:
         return [Gap(r["target"], r["count"]) for r in self._read(UNRESOLVED, limit=limit)]
+
+    def notes_by_tag(self, tag: str, limit: int) -> list[str]:
+        return [r["path"] for r in self._read(BY_TAG, tag=tag, nested=tag + "/", limit=limit)]
+
+    def note_infos(self, paths: list[str]) -> dict[str, NoteInfo]:
+        rows = self._read(NOTE_INFOS, paths=paths, limit=len(paths) or 1)
+        return {r["path"]: NoteInfo(r["path"], r["title"], tuple(sorted(r["tags"]))) for r in rows}
 
     def central(self, limit: int) -> list[tuple[str, float]]:
         graph = f"pagerank-{uuid.uuid4().hex[:12]}"

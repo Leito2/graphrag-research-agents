@@ -190,12 +190,15 @@ def test_req_75_env_demo_holds_no_secret_and_points_at_the_demo_services():
 def test_req_75_the_default_agents_runner_keeps_the_output_and_returns_the_thread_id(monkeypatch, capsys):
     import agents.__main__ as agents_cli
 
-    def fake_main(argv, env):
+    def fake_main(argv, env, resume_command="python -m agents resume"):
         print("thread: 0123abcd", flush=True)
+        print(f"decide with: {resume_command} 0123abcd")
         print("waiting for approval")
         return 0
 
     monkeypatch.setattr(agents_cli, "main", fake_main)
 
     assert demo._run_agents(["ask", "q", "--no-prompt"], {}) == (0, "0123abcd")
-    assert "waiting for approval" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "waiting for approval" in out
+    assert "decide with: python scripts/demo.py resume 0123abcd" in out   # .env.demo, not .env

@@ -92,7 +92,7 @@ def _run_agents(argv: list[str], env: Env) -> tuple[int, str | None]:
 
     seen: list[str] = []
     with contextlib.redirect_stdout(_Tee(sys.stdout, seen)):
-        code = agents_main(argv, env)
+        code = agents_main(argv, env, resume_command="python scripts/demo.py resume")   # .env.demo, not .env
     found = re.search(r"^thread: (\w+)$", "".join(seen), re.MULTILINE)
     return code, found.group(1) if found else None
 

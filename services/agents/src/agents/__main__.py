@@ -30,7 +30,7 @@ def _decide(rt: AgentRuntime, outcome: Outcome, args: argparse.Namespace, prompt
     approve = getattr(args, "approve", None)
     if approve is None:
         if getattr(args, "no_prompt", False):
-            print(f"waiting for approval; decide with: python -m agents resume {outcome.thread_id}")
+            print(f"waiting for approval; decide with: {args.resume_command} {outcome.thread_id}")
             return 0
         approve = prompt("approve? [y/N] ").strip().lower() in ("y", "yes")
     outcome = rt.agent.resume(outcome.thread_id, approve)
@@ -74,7 +74,9 @@ def main(
     env: Mapping[str, str] | None = None,
     build: Callable[[AgentSettings], AgentRuntime] = build_agent,
     prompt: Prompt = input,
+    resume_command: str = "python -m agents resume",
 ) -> int:
+    """`resume_command` is what the hints tell the user to run; a wrapper names its own."""
     parser = argparse.ArgumentParser(prog="agents", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     for name, help_text, positional in (
@@ -94,6 +96,7 @@ def main(
     decision.add_argument("--reject", dest="approve", action="store_const", const=False)
     commands.add_parser("pending", help="list the threads waiting for approval")
     args = parser.parse_args(argv)
+    args.resume_command = resume_command
     for stream in (sys.stdout, sys.stderr):  # a redirected stdout on Windows is cp1252; notes hold any text
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
@@ -112,11 +115,11 @@ def main(
         handlers = {"ask": _investigate, "research": _investigate, "resume": _resume, "pending": _pending}
         return handlers[args.command](runtime, settings, args, prompt)
     except GatewayUnavailable as error:  # the last good checkpoint is kept (REQ-07, ADR-030)
-        resume_cmd = f"python -m agents resume {args.thread_id}"
+        resume_cmd = f"{resume_command} {args.thread_id}"
         print(f"error: LLM gateway unavailable ({error}); resume with: {resume_cmd}", file=sys.stderr)
         return 3
     except GatewayRequestError as error:  # the gateway refused the request: fix the cause, then resume
-        resume_cmd = f"python -m agents resume {args.thread_id}"
+        resume_cmd = f"{resume_command} {args.thread_id}"
         hint = (
             "check LLM_GATEWAY_KEY and the client's entry in the gateway's config/clients.yaml; "
             if error.status in (401, 403)  # only an auth refusal points at the key

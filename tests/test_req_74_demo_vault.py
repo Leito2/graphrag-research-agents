@@ -8,6 +8,7 @@ from researchadapters.fs_vault import FsVault
 from researchcore.vault import IndexPolicy, Link, LinkResolver, parse_note
 
 VAULT = Path("demo/vault")
+OUTPUT = "99 - Research Agent"                                        # RESEARCH_OUTPUT_DIR in .env.demo
 POLICY = IndexPolicy(exclude_folders=(".obsidian", "_private"))       # what .env.demo's VAULT_EXCLUDE says
 
 PRIVATE_NOTE = "08 Inbox/Job Interview Prep.md"
@@ -27,7 +28,7 @@ class Edge(NamedTuple):
 
 @pytest.fixture(scope="module")
 def vault():
-    reader = FsVault(VAULT, exclude=(".obsidian",))
+    reader = FsVault(VAULT, exclude=(".obsidian", OUTPUT))   # approved demo notes: generated, gitignored
     texts = {path: reader.read(path) for path in reader.list_notes()}
     parsed = {path: parse_note(text, path) for path, text in texts.items()}
     indexable = sorted(p for p, n in parsed.items() if POLICY.is_indexable(p, n.tags))
@@ -105,4 +106,4 @@ def test_req_74_vault_uses_obsidian_features_and_the_parser_ignores_links_in_cod
     in_code = [p for p, n in parsed.items() if n.code_blocks]
     assert any("[[Fake Link]]" in vault["texts"][p] for p in in_code)
     assert all("Fake Link" not in link.target for link in links)
-    assert not (VAULT / "99 - Research Agent").exists()
+    assert f"{VAULT.as_posix()}/{OUTPUT}/" in Path(".gitignore").read_text("utf-8").splitlines()

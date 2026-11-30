@@ -395,3 +395,27 @@ def test_req_67_a_note_a_redirected_windows_stdout_cannot_encode_is_still_shown_
     assert code == 0
     assert "→ 漢字" in out
     assert "written: " in out
+
+
+def test_req_53_a_caller_names_its_own_resume_command_in_every_hint(capsys):
+    rig = Rig(ANSWER, GatewayUnavailable("down"))
+    resume = "python scripts/demo.py resume"
+
+    def run(*argv):
+        code = main(list(argv), env=ENV, build=rig.build, prompt=lambda _text: "n", resume_command=resume)
+        captured = capsys.readouterr()
+        return code, captured.out, captured.err
+
+    code, out, err = run("ask", QUESTION, "--no-prompt")
+    thread = out.splitlines()[0].removeprefix("thread: ")
+
+    assert code == 3
+    assert f"resume with: {resume} {thread}" in err
+    assert "python -m agents" not in out + err
+
+    rig = Rig(ANSWER, SUPPORTED)
+    _, out, _ = run("ask", QUESTION, "--no-prompt")
+    thread = out.splitlines()[0].removeprefix("thread: ")
+
+    assert f"decide with: {resume} {thread}" in out
+    assert "python -m agents" not in out

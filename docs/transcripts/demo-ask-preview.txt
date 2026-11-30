@@ -1,0 +1,28 @@
+$ make demo
+indexed 41, unchanged 0, removed 0, relinked 0
+communities: 5; summarized 5, reused 0, failed 0
+thread: 8b162245a3e64800ae4a61f6a6e39386
+---
+question: How does hybrid search combine BM25 and dense retrieval?
+mode: ask
+date: '2026-11-30'
+thread_id: 8b162245a3e64800ae4a61f6a6e39386
+confidence: high
+models:
+- openai/gpt-oss-120b
+- gemma3:4b
+retrieval_mode: local
+tags:
+- research-agent
+---
+
+# How does hybrid search combine BM25 and dense retrieval?
+
+Hybrid search runs a BM25 keyword search and a dense vector search for the same query and then merges the two result lists into a single list. [[03 Retrieval/Hybrid Search#Hybrid Search]]
+
+It combines BM25’s strength on exact terms with dense retrieval’s strength on meaning, so the union provides better recall than either method alone. [[03 Retrieval/Hybrid Search#Hybrid Search#Why combine sparse and dense]]
+
+A common way to merge the BM25 and dense retrieval rankings is Reciprocal Rank Fusion, which combines the lists without needing score normalisation. [[03 Retrieval/Reciprocal Rank Fusion#Reciprocal Rank Fusion]]
+
+path: 99 - Research Agent/2026-11-30 how does hybrid search combine bm25 and dense retrieval.md
+waiting for approval; decide with: python scripts/demo.py resume 8b162245a3e64800ae4a61f6a6e39386

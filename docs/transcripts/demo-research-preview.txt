@@ -1,0 +1,38 @@
+$ make demo   # excerpt: the deep-research preview
+thread: c53bd297ab384d9584e5ca18770a8da4
+---
+question: Does BM25 need a GPU to be fast?
+mode: deep-research
+date: '2026-11-29'
+thread_id: c53bd297ab384d9584e5ca18770a8da4
+confidence: degraded
+models:
+- gemma-4-31b-it
+- gemma-4-26b-a4b-it
+- qwen3:1.7b
+- gemma3:4b
+- openai/gpt-oss-120b
+retrieval_mode: local
+search_providers:
+- searxng
+degraded_providers:
+- searxng:duckduckgo
+tags:
+- research-agent
+---
+
+# Does BM25 need a GPU to be fast?
+
+## Contradicts your notes
+
+BM25 does not require a GPU to be fast. [[03 Retrieval/BM25#BM25]] [How does BM25 work?](https://outcomeschool.com/blog/bm25) [Hybrid Search: BM25, Vector & Reranking Reference 2026](https://www.digitalapplied.com/blog/hybrid-search-bm25-vector-reranking-reference-2026)
+
+## Dropped pages
+
+- https://sig.sdis.gov.co/images/documentos_sig/procesos/prestacion_de_servicios_sociales_para_la_inclusion_social/doc_aso/5.juventud/20251104_mnl_pss_023_v2_manual_jovenes_con_oportunidades.pdf — not extractable: unsupported content type
+- https://sig.sdis.gov.co/images/documentos_sig/procesos/prestacion_de_servicios_sociales_para_la_inclusion_social/doc_aso/5.juventud/20250416_mnl_pss_023_v1_manual_servicio_jovenes_oportunidades.pdf — not extractable: unsupported content type
+- https://link.springer.com/chapter/10.1007/978-3-319-64471-4_10 — not extractable: robots.txt disallows
+- https://www.reddit.com/r/deeplearning/comments/1ng5w5u/built_a_bm25_search_engine_heres_why_this_old/ — not extractable: robots.txt disallows
+
+path: 99 - Research Agent/2026-11-29 does bm25 need a gpu to be fast.md
+degraded providers: searxng:duckduckgo

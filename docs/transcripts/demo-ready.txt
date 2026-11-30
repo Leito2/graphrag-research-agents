@@ -1,0 +1,4 @@
+$ make demo   # the end of the run
+demo ready; approved notes are written inside demo/vault only. Decide each note with:
+  ask: python scripts/demo.py resume 8b162245a3e64800ae4a61f6a6e39386
+  research: python scripts/demo.py resume 81424d3828b94ea8af89d20b317bac0b

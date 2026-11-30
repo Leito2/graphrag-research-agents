@@ -27,6 +27,7 @@ dev = [
     "ruff>=0.6",
     "import-linter>=2.1",
     "psutil>=7.2.2",
+    "rich>=13",                             # scripts/render_terminal.py (ADR-037)
 ]
 
 [tool.ruff]

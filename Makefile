@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 PROFILE ?= core
-.PHONY: help doctor setup up down test lint fmt index watch report eval-snapshot eval-hidden eval-index eval-generate eval-review eval eval-summary ask research demo audit
+.PHONY: help doctor setup up down test lint fmt index watch report eval-snapshot eval-hidden eval-index eval-generate eval-review eval eval-summary readme-table ask research demo audit
 
 help:        ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-11s %s\n", $$1, $$2}'
@@ -39,6 +39,8 @@ eval:        ## Score MODE=vector (default) on SNAPSHOT=<id> and VERSION=<v>
 	uv run python -m evaluation run --snapshot $(SNAPSHOT) --version $(VERSION) --mode $(or $(MODE),vector)
 eval-summary: ## Write docs/results/eval-summary.json from the latest valid run of each mode (B0, B2, B3)
 	uv run python -m evaluation summary
+readme-table: ## Write the evaluation table of the README from docs/results/eval-summary.json
+	uv run python scripts/readme_table.py
 ask:         ## Ask Q="question" [MODE=...]; approve the note in the terminal (needs `make up`)
 	uv run python -m agents ask "$(Q)" $(if $(MODE),--mode $(MODE))
 research:    ## Research Q="topic" [MODE=...] in the vault and on the web; approve in the terminal (needs `make up`)

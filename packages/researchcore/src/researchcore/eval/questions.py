@@ -140,16 +140,32 @@ def _pick(
     return ()  # unanswerable
 
 
+# Fields far from a study vault: each unanswerable attempt draws one, so a deterministic local model does not
+# repeat one covered question on every retry.
+_FAR_FIELDS = (
+    "geology", "cooking", "maritime law", "ornithology", "medieval history", "knitting", "football tactics",
+    "plumbing", "opera", "beekeeping", "astronomy", "tax accounting", "dentistry", "viticulture", "sailing",
+)
+
+
 def _context(
-    qtype: str, sources: tuple[str, ...], notes: dict[str, str], folders: dict[str, list[str]]
+    qtype: str,
+    sources: tuple[str, ...],
+    notes: dict[str, str],
+    folders: dict[str, list[str]],
+    rng: random.Random,
 ) -> str:
     if qtype == "global":
         return "\n".join(
             f"- {PurePosixPath(p).stem} {sorted(parse_note(notes[p], p).tags)}" for p in sources[:80]
         )
     if qtype == "unanswerable":
-        titles = [PurePosixPath(p).stem for group in folders.values() for p in group[:5]]
-        return "Folders: " + ", ".join(sorted(folders)) + "\nSome titles: " + ", ".join(titles[:60])
+        titles = [PurePosixPath(p).stem for group in folders.values() for p in group]
+        sample = rng.sample(titles, min(60, len(titles)))
+        return (
+            "Folders: " + ", ".join(sorted(folders)) + "\nSome titles: " + ", ".join(sample)
+            + f"\nPick the topic from this field: {rng.choice(_FAR_FIELDS)}"
+        )
     return "\n\n".join(f"## Note: {PurePosixPath(p).stem}\n{notes[p][:MAX_NOTE_CHARS]}" for p in sources)
 
 
@@ -192,7 +208,10 @@ def generate_set(
                     "content": "You write evaluation questions for a personal study "
                     "vault. Reply with one JSON object only.",
                 },
-                {"role": "user", "content": f"{_ASK[qtype]}\n\n{_context(qtype, sources, notes, folders)}"},
+                {
+                    "role": "user",
+                    "content": f"{_ASK[qtype]}\n\n{_context(qtype, sources, notes, folders, rng)}",
+                },
             ]
             try:
                 done = llm.complete(

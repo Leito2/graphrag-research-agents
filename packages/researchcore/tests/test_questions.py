@@ -157,3 +157,24 @@ def test_req_28_a_mix_out_of_range_names_the_count_of_every_type():
     with pytest.raises(MixOutOfRange) as error:
         check_mix(skewed)
     assert "counts: one_hop 7, multi_hop 1, comparison 0, global 1, unanswerable 0 (of 9)" in str(error.value)
+
+
+def test_unanswerable_retries_ask_for_a_different_far_field_each_time():
+    # a deterministic local model repeats itself on one prompt: a covered question would come back every time
+    llm, client = answering_llm(0)
+    llm.queue(*[json.dumps({"question": "Covered?"})] * 30)
+    generate_set(
+        {"Databases/N0.md": "# N0\n"},
+        set(),
+        client,
+        "fast",
+        total=7,          # one unanswerable question wanted, so up to three attempts
+        seed=2,
+        answer_family="gemma",
+        is_covered=lambda q: True,
+    )
+    prompts = [c["messages"][-1]["content"] for c in llm.calls if c["json_schema"] == {
+        "type": "object", "required": ["question"], "properties": {"question": {"type": "string"}}}]
+    assert len(prompts) == 3
+    assert len(set(prompts)) == 3
+    assert all("Pick the topic from this field:" in p for p in prompts)

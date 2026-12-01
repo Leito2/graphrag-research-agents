@@ -90,7 +90,11 @@ def check_mix(questions: list[Question], tolerance: float = 0.05) -> None:
     for qtype, target in TARGET_MIX.items():
         share = sum(q.type == qtype for q in questions) / max(1, len(questions))
         if abs(share - target) > tolerance:
-            raise MixOutOfRange(f"{qtype} is {share:.0%} of the set; the target is {target:.0%} ± 5 points")
+            counts = ", ".join(f"{t} {sum(q.type == t for q in questions)}" for t in TARGET_MIX)
+            raise MixOutOfRange(
+                f"{qtype} is {share:.0%} of the set; the target is {target:.0%} ± 5 points "
+                f"(counts: {counts} (of {len(questions)}))"
+            )
 
 
 # ---- generation ---------------------------------------------------------------------------------------

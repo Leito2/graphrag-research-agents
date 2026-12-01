@@ -147,3 +147,13 @@ def test_req_31_rejected_questions_excluded_and_rates_reported():
     assert rejected not in {q.id for q in kept} and len(kept) == 99
     assert rates["one_hop"] == pytest.approx(1 / sum(q.startswith("one_hop") for q in sample))
     assert rates["comparison"] == 0
+
+
+def test_req_28_a_mix_out_of_range_names_the_count_of_every_type():
+    skewed = [Question(str(i), "one_hop", "q", "a", ()) for i in range(7)] + [
+        Question("m", "multi_hop", "q", "a", ()),
+        Question("g", "global", "q", "a", ()),
+    ]
+    with pytest.raises(MixOutOfRange) as error:
+        check_mix(skewed)
+    assert "counts: one_hop 7, multi_hop 1, comparison 0, global 1, unanswerable 0 (of 9)" in str(error.value)

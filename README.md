@@ -143,6 +143,11 @@ into web queries, the Web Researcher reads pages, and the note groups claims und
 
 ![deep-research: a note that contradicts the vault, with its sources](docs/images/demo-research-preview.svg)
 
+Once approved, the Writer creates the note in the vault's output folder, and Obsidian renders the citations as
+wikilinks to the evidence:
+
+![the approved deep-research note in Obsidian](docs/images/obsidian-note.png)
+
 ## MCP servers
 
 `python -m mcp_servers vault` and `python -m mcp_servers graph` run MCP servers over stdio. They read the index
@@ -207,6 +212,10 @@ What it guarantees:
 The demo graph in Neo4j Browser: notes, links, communities, the orphan and the unresolved link.
 
 ![the demo graph in Neo4j Browser](docs/images/neo4j-demo-graph.png)
+
+The same vault in Obsidian's graph view, with the approved notes linked to the notes they cite:
+
+![the demo vault in Obsidian's graph view](docs/images/obsidian-graph.png)
 
 ## Run it on your own vault
 

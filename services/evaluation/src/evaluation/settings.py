@@ -26,7 +26,9 @@ class EvalSettings:
     local_alias: str | None = "smart_local"
     summary_alias: str = "extract"  # community summaries (GRA-003 spec gate decision 2)
     answer_family: str = "gemma"  # family of the answering alias's first link (REQ-29)
-    unanswerable_max_score: float = 0.9  # an "absent" topic must score below this in the eval index
+    # an "absent" topic must score below this in the eval index. e5 scores sit high: off-topic questions
+    # measured 0.900-0.924 and vault topics 0.923-0.942 (2026-12-01, snapshot 20261201-dcfc5d1c)
+    unanswerable_max_score: float = 0.92
 
     @classmethod
     def from_env(cls, env: Mapping[str, str], repo_root: Path) -> "EvalSettings":

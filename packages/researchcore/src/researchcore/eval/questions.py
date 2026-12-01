@@ -196,7 +196,7 @@ def generate_set(
                     messages,
                     carries_vault_text=True,
                     sources=sources,
-                    max_tokens=400,
+                    max_tokens=1024,  # reasoning models (gpt-oss) spend tokens before the JSON; 400 cut it
                     json_schema=_Q_ONLY if qtype == "unanswerable" else _QA,
                 )
             except LLMOutputError:

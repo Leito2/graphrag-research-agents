@@ -192,6 +192,11 @@ def test_unanswerable_retries_ask_for_a_different_far_field_each_time():
         "What are the main themes of this folder?",
         "What is one of the key skills in this course?",
         "According to the note, what is X?",
+        "¿Cómo se diferencian según los contenidos de estos dos notas?",
+        "¿Qué agrega la primera nota frente a la segunda nota?",
+        "¿Cómo se aplica la memoria en el agente descrito en la nota 05?",
+        "¿Cuáles son los temas principales de esta carpeta?",
+        "¿Qué habilidad clave enseña este curso?",
     ],
 )
 def test_a_question_that_leans_on_the_notes_it_was_written_from_is_dropped(deictic):

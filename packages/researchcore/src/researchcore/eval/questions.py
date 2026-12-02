@@ -42,7 +42,11 @@ _SELF_CONTAINED = (
 # A question that points at the notes it was written from cannot be answered by someone who never saw them.
 _LEANS_ON_CONTEXT = re.compile(
     r"\b(?:this|that|the|these|those|both)\s+(?:first\s+|second\s+|two\s+)?"
-    r"(?:notes?|folders?|courses?|modules?|sections?)\b|\bnote\s+\d+",
+    r"(?:notes?|folders?|courses?|modules?|sections?)\b|\bnote\s+\d+"
+    # the same in Spanish: the vault mixes both languages and the generator answers in the note's language
+    r"|\b(?:est[aeo]s?|es[aeo]s?|aquel(?:la|los|las)?|la|las|el|los|ambas|ambos)\s+"
+    r"(?:dos\s+|primer[ao]?\s+|segund[ao]\s+)?(?:notas?|carpetas?|cursos?|m[oó]dulos?|secci[oó]n(?:es)?)\b"
+    r"|\bnota\s+\d+",
     re.IGNORECASE,
 )
 

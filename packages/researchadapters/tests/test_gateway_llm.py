@@ -3,11 +3,17 @@ import json
 import httpx
 import pytest
 
-from researchadapters.gateway_llm import GatewayLLM, GatewayRequestError, GatewayUnavailable
+from researchadapters.gateway_llm import (
+    GatewayLLM,
+    GatewayRequestError,
+    GatewayUnavailable,
+    InvalidStructuredOutput,
+)
 
 
 def gateway(handler):
-    return GatewayLLM("http://gw.test/v1", "gw_agents-p4_secret", transport=httpx.MockTransport(handler))
+    return GatewayLLM("http://gw.test/v1", "gw_agents-p4_secret", transport=httpx.MockTransport(handler),
+                      retry_delays=())
 
 
 def ok(content="hello", provider="google:gemma-4-31b-it", degraded="false", usage=(12, 3)):
@@ -124,3 +130,49 @@ def test_req_61_a_blocked_injection_raises_untrusted_content_blocked():
 
     with pytest.raises(UntrustedContentBlocked, match="injection"):
         gateway(handler).complete("smart", [], untrusted=True)
+
+
+def replies(*responses):
+    """A gateway that answers each request with the next response, so retries can be scripted."""
+    queue = list(responses)
+
+    def handler(request):
+        return queue.pop(0)
+
+    return handler
+
+
+def rate_limited():
+    return httpx.Response(429, json={"error": {"message": "over 60 rpm", "code": "rate_limit_exceeded"}})
+
+
+def bad_json():
+    return httpx.Response(502, json={"error": {"message": "not JSON", "code": "invalid_structured_output"}})
+
+
+def test_a_rate_limit_or_a_failed_structured_output_is_retried_after_a_growing_wait():
+    waits = []
+    good = ok()(httpx.Request("POST", "http://gw.test"))
+    transport = httpx.MockTransport(replies(rate_limited(), bad_json(), good))
+    llm = GatewayLLM("http://gw.test/v1", "k", transport=transport, retry_delays=(30, 60, 120),
+                     sleep=waits.append)
+    assert llm.complete("answer", []).model == "gemma-4-31b-it"
+    assert waits == [30, 60]
+
+
+def test_retries_run_out_and_the_last_error_is_raised():
+    waits = []
+    llm = GatewayLLM("http://gw.test/v1", "k", transport=httpx.MockTransport(replies(*[bad_json()] * 3)),
+                     retry_delays=(30, 60), sleep=waits.append)
+    with pytest.raises(InvalidStructuredOutput):
+        llm.complete("answer", [])
+    assert waits == [30, 60]
+
+
+def test_by_default_a_client_waits_before_giving_up_on_a_busy_gateway():
+    waits = []
+    llm = GatewayLLM("http://gw.test/v1", "k", transport=httpx.MockTransport(replies(*[rate_limited()] * 4)),
+                     sleep=waits.append)
+    with pytest.raises(GatewayRequestError, match="429"):
+        llm.complete("answer", [])
+    assert waits == [30, 60, 120]

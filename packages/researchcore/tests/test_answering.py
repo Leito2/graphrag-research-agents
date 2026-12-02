@@ -107,3 +107,18 @@ def test_req_08_every_claim_cites_evidence_and_uncited_sentences_are_dropped():
     answer = ask.answer("What is Neo4j?", evidence)
     assert [c.text for c in answer.claims] == ["Neo4j is a graph database."]
     assert all(c.evidence for c in answer.claims) and len(answer.claims[0].evidence) == 2
+
+
+def test_cited_claims_count_even_when_a_small_model_also_raises_the_insufficient_flag():
+    vectors, embedder = store_with(TEXTS)
+    evidence = VectorRetriever(vectors, embedder, k=3).retrieve("What is Neo4j?")
+    neo4j = next(i for i, e in enumerate(evidence, 1) if e.locator.startswith("Graphs/Neo4j"))
+    contradictory = {  # gemma3:4b does this on most questions
+        "insufficient_evidence": True,
+        "claims": [{"text": "Neo4j is a graph database.", "citations": [neo4j]}],
+    }
+    uncited = {"insufficient_evidence": True, "claims": [{"text": "Maybe a fruit.", "citations": []}]}
+    _, ask = answerer(json.dumps(contradictory), json.dumps(uncited))
+    answer = ask.answer("What is Neo4j?", evidence)
+    assert [c.text for c in answer.claims] == ["Neo4j is a graph database."] and not answer.insufficient
+    assert ask.answer("What is Neo4j?", evidence).insufficient  # no cited claim: the flag stands

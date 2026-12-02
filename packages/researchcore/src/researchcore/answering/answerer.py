@@ -73,7 +73,9 @@ class Answerer:
             return Answer(error="invalid_output")
         try:
             data = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", done.text.strip()))
-            raw_claims = [] if data.get("insufficient_evidence") else list(data.get("claims") or [])
+            # A cited claim stands even if the flag is also set (small models raise both); the flag alone,
+            # with no cited claim, is an abstention.
+            raw_claims = list(data.get("claims") or [])
         except (ValueError, AttributeError):
             return Answer(error="invalid_output", model=done.model, degraded=done.degraded)
         claims = []

@@ -168,13 +168,47 @@ def test_unanswerable_retries_ask_for_a_different_far_field_each_time():
         set(),
         client,
         "fast",
-        total=7,          # one unanswerable question wanted, so up to three attempts
+        total=7,  # one unanswerable question wanted, so up to three attempts
         seed=2,
         answer_family="gemma",
         is_covered=lambda q: True,
     )
-    prompts = [c["messages"][-1]["content"] for c in llm.calls if c["json_schema"] == {
-        "type": "object", "required": ["question"], "properties": {"question": {"type": "string"}}}]
+    prompts = [
+        c["messages"][-1]["content"]
+        for c in llm.calls
+        if c["json_schema"]
+        == {"type": "object", "required": ["question"], "properties": {"question": {"type": "string"}}}
+    ]
     assert len(prompts) == 3
     assert len(set(prompts)) == 3
     assert all("Pick the topic from this field:" in p for p in prompts)
+
+
+@pytest.mark.parametrize(
+    "deictic",
+    [
+        "How does the first note differ from the second note?",
+        "What does Note 05 add to the capstone project?",
+        "What are the main themes of this folder?",
+        "What is one of the key skills in this course?",
+        "According to the note, what is X?",
+    ],
+)
+def test_a_question_that_leans_on_the_notes_it_was_written_from_is_dropped(deictic):
+    llm = ScriptedLLM(provider="groq", model="openai/gpt-oss-20b")
+    llm.queue(
+        json.dumps({"question": deictic, "answer": "A."}),
+        json.dumps({"question": "How does N3 explain idea 3?", "answer": "In depth."}),
+    )
+    questions = generate_set(
+        notes(),
+        hidden_pairs=set(),
+        llm=VaultAwareLLM(llm, CloudPolicy(consent=True)),
+        alias="fast",
+        total=1,
+        seed=5,
+        answer_family="gemma",
+        is_covered=lambda q: False,
+    )
+    assert [q.question for q in questions] == ["How does N3 explain idea 3?"]
+    assert "self-contained" in llm.calls[0]["messages"][1]["content"]

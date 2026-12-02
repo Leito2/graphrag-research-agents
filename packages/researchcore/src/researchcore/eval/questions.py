@@ -34,6 +34,17 @@ _QA = {
     "properties": {"question": {"type": "string"}, "answer": {"type": "string"}},
 }
 _Q_ONLY = {"type": "object", "required": ["question"], "properties": {"question": {"type": "string"}}}
+_SELF_CONTAINED = (
+    "The question must be self-contained: a reader who never saw these notes must understand it. Name the "
+    "topic, course or concepts explicitly; never write 'this note', 'the first note', 'this folder', "
+    "'this course' or a note number."
+)
+# A question that points at the notes it was written from cannot be answered by someone who never saw them.
+_LEANS_ON_CONTEXT = re.compile(
+    r"\b(?:this|that|the|these|those|both)\s+(?:first\s+|second\s+|two\s+)?"
+    r"(?:notes?|folders?|courses?|modules?|sections?)\b|\bnote\s+\d+",
+    re.IGNORECASE,
+)
 
 _ASK = {
     "one_hop": "Write one question that this note answers on its own, and its short correct answer.",
@@ -143,8 +154,21 @@ def _pick(
 # Fields far from a study vault: each unanswerable attempt draws one, so a deterministic local model does not
 # repeat one covered question on every retry.
 _FAR_FIELDS = (
-    "geology", "cooking", "maritime law", "ornithology", "medieval history", "knitting", "football tactics",
-    "plumbing", "opera", "beekeeping", "astronomy", "tax accounting", "dentistry", "viticulture", "sailing",
+    "geology",
+    "cooking",
+    "maritime law",
+    "ornithology",
+    "medieval history",
+    "knitting",
+    "football tactics",
+    "plumbing",
+    "opera",
+    "beekeeping",
+    "astronomy",
+    "tax accounting",
+    "dentistry",
+    "viticulture",
+    "sailing",
 )
 
 
@@ -163,7 +187,10 @@ def _context(
         titles = [PurePosixPath(p).stem for group in folders.values() for p in group]
         sample = rng.sample(titles, min(60, len(titles)))
         return (
-            "Folders: " + ", ".join(sorted(folders)) + "\nSome titles: " + ", ".join(sample)
+            "Folders: "
+            + ", ".join(sorted(folders))
+            + "\nSome titles: "
+            + ", ".join(sample)
             + f"\nPick the topic from this field: {rng.choice(_FAR_FIELDS)}"
         )
     return "\n\n".join(f"## Note: {PurePosixPath(p).stem}\n{notes[p][:MAX_NOTE_CHARS]}" for p in sources)
@@ -210,7 +237,8 @@ def generate_set(
                 },
                 {
                     "role": "user",
-                    "content": f"{_ASK[qtype]}\n\n{_context(qtype, sources, notes, folders, rng)}",
+                    "content": f"{_ASK[qtype]} {_SELF_CONTAINED}\n\n"
+                    f"{_context(qtype, sources, notes, folders, rng)}",
                 },
             ]
             try:
@@ -229,6 +257,8 @@ def generate_set(
             if (data := _parse(done.text)) is None:
                 continue
             question = str(data["question"]).strip()
+            if _LEANS_ON_CONTEXT.search(question):
+                continue
             if qtype == "unanswerable" and is_covered(question):
                 continue
             expected = INSUFFICIENT if qtype == "unanswerable" else str(data.get("answer", "")).strip()

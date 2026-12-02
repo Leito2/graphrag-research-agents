@@ -51,6 +51,8 @@ def gateway(tmp_path):
     for provider in providers["providers"].values():
         if "api_key_env" in provider:
             provider["api_key_env"] = "GW_TEST_NEVER_SET"  # no real provider can register
+        if provider.get("kind") == "ollama":
+            provider["base_url"] = "http://127.0.0.1:9/v1"  # closed port: a running Ollama is never reached
     (work / "providers.yaml").write_text(yaml.safe_dump(providers), encoding="utf-8")
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))

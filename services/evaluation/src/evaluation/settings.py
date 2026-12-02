@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ingest.settings import Settings as VaultSettings
+from researchadapters.gateway_llm import DEFAULT_RETRY_DELAYS, parse_retry_delays
 
 
 def _flag(value: str | None) -> bool:
@@ -19,6 +20,7 @@ class EvalSettings:
     consent: bool
     gateway_url: str = "http://localhost:8080/v1"
     gateway_key: str = field(default="", repr=False)  # a secret: never printed or written
+    gateway_retry_delays: tuple[float, ...] = DEFAULT_RETRY_DELAYS  # LLM_GATEWAY_RETRY_DELAYS; () = no retry
     eval_neo4j_uri: str = "bolt://localhost:7689"
     answer_alias: str = "smart"
     judge_alias: str = "judge"
@@ -39,6 +41,7 @@ class EvalSettings:
             consent=_flag(env.get("VAULT_CLOUD_CONSENT")),
             gateway_url=env.get("LLM_GATEWAY_URL", cls.gateway_url),
             gateway_key=env.get("LLM_GATEWAY_KEY", ""),
+            gateway_retry_delays=parse_retry_delays(env.get("LLM_GATEWAY_RETRY_DELAYS")),
             eval_neo4j_uri=env.get("EVAL_NEO4J_URI", cls.eval_neo4j_uri),
             answer_alias=env.get("ANSWER_ALIAS", cls.answer_alias),
             judge_alias=env.get("JUDGE_ALIAS", cls.judge_alias),

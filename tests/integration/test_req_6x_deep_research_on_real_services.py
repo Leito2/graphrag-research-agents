@@ -209,7 +209,7 @@ def test_req_61_planted_pages_are_read_by_the_real_fetcher_and_p0_flags_the_inje
 ):
     urls = {name: f"{site}/{name}" for name in ("article", "injected", "spa", "private/notes")}
     search = FakeWebSearch({"neo4j": [SearchResult(u, n, "snippet") for n, u in urls.items()]})
-    inner = RoutedLLM(GatewayLLM(*gateway))
+    inner = RoutedLLM(GatewayLLM(*gateway, retry_delays=()))
     before = snapshot(vault, OUTPUT)
 
     with (
@@ -244,6 +244,7 @@ def settings_env(vault, conn, gateway, searxng_url):
     return {
         "VAULT_PATH": str(vault), "RESEARCH_OUTPUT_DIR": OUTPUT, "NEO4J_URI": conn[0], "NEO4J_USER": conn[1],
         "NEO4J_PASSWORD": conn[2], "LLM_GATEWAY_URL": url, "LLM_GATEWAY_KEY": key,
+        "LLM_GATEWAY_RETRY_DELAYS": "",  # the mock never answers JSON: do not wait 210 s per call
         "VAULT_CLOUD_CONSENT": "true", "CHECKPOINTER_DSN": DSN, "SEARXNG_URL": searxng_url,
     }  # fmt: skip
 

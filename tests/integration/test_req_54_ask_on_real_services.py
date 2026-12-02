@@ -88,6 +88,7 @@ def settings_env(vault, conn, gateway):
         "NEO4J_PASSWORD": conn[2],
         "LLM_GATEWAY_URL": url,
         "LLM_GATEWAY_KEY": key,
+        "LLM_GATEWAY_RETRY_DELAYS": "",  # the mock never answers JSON: do not wait 210 s per call
         "VAULT_CLOUD_CONSENT": "true",
         "CHECKPOINTER_DSN": DSN,
     }

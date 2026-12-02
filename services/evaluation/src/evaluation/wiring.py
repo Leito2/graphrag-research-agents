@@ -60,7 +60,9 @@ def build_eval_runtime(settings: EvalSettings) -> EvalRuntime:
         return Indexer(FsVault(folder), graph, vectors, embedder, SystemClock(), v.policy())
 
     def vault_llm() -> VaultAwareLLM:
-        gateway = GatewayLLM(settings.gateway_url, settings.gateway_key)
+        gateway = GatewayLLM(
+            settings.gateway_url, settings.gateway_key, retry_delays=settings.gateway_retry_delays
+        )
         opened.append(gateway)
         policy = CloudPolicy(consent=settings.consent, local_alias=settings.local_alias)
         return VaultAwareLLM(gateway, policy, is_excluded=lambda path: not v.policy().is_indexable(path))

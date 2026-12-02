@@ -64,7 +64,9 @@ def build_agent(settings: AgentSettings, checkpointer: "BaseCheckpointSaver | No
         checkpointer.setup()
     conn = (settings.neo4j_uri, settings.neo4j_user, settings.neo4j_password)
     vectors, query = Neo4jVectorStore(*conn), Neo4jGraphQuery(*conn)
-    gateway = GatewayLLM(settings.gateway_url, settings.gateway_key)
+    gateway = GatewayLLM(
+        settings.gateway_url, settings.gateway_key, retry_delays=settings.gateway_retry_delays
+    )
     search, fetcher = SearxngSearch(settings.searxng_url), HttpPageFetcher()
     for resource in (vectors, query, gateway, search, fetcher):
         stack.callback(resource.close)

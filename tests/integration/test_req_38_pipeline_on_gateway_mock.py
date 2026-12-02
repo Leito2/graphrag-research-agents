@@ -31,6 +31,7 @@ def test_req_38_pipeline_runs_against_the_gateway_mock(tmp_path, gateway, neo4j_
         "NEO4J_PASSWORD": neo4j_conn[2],
         "LLM_GATEWAY_URL": url,
         "LLM_GATEWAY_KEY": key,
+        "LLM_GATEWAY_RETRY_DELAYS": "",  # the mock never answers JSON: do not wait 210 s per call
         "VAULT_CLOUD_CONSENT": "true",
     }
 

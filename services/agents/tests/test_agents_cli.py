@@ -383,6 +383,21 @@ def test_req_67_settings_default_and_read_the_planner_extract_and_search_values(
     )
 
 
+def test_the_gateway_retry_delays_default_to_30_60_120_seconds_when_the_variable_is_unset():
+    assert AgentSettings.from_env(ENV).gateway_retry_delays == (30, 60, 120)
+
+
+def test_an_empty_gateway_retry_delays_variable_means_no_retry():
+    assert AgentSettings.from_env({**ENV, "LLM_GATEWAY_RETRY_DELAYS": ""}).gateway_retry_delays == ()
+    assert AgentSettings.from_env({**ENV, "LLM_GATEWAY_RETRY_DELAYS": "  "}).gateway_retry_delays == ()
+
+
+def test_the_gateway_retry_delays_are_read_as_comma_separated_seconds():
+    settings = AgentSettings.from_env({**ENV, "LLM_GATEWAY_RETRY_DELAYS": "5, 10"})
+
+    assert settings.gateway_retry_delays == (5.0, 10.0)
+
+
 def test_req_67_a_note_a_redirected_windows_stdout_cannot_encode_is_still_shown_and_decided(monkeypatch):
     raw = io.BytesIO()
     monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="cp1252"))  # `> file` on Windows

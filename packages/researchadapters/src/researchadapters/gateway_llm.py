@@ -16,6 +16,15 @@ _UNAVAILABLE = {402, 503, 504}          # budget exhausted, no provider left, to
 # answer again.
 _RETRYABLE = {"rate_limit_exceeded", "invalid_structured_output", "upstream_timeout"}
 
+DEFAULT_RETRY_DELAYS: tuple[float, ...] = (30, 60, 120)  # seconds to wait before each retry
+
+
+def parse_retry_delays(text: str | None) -> tuple[float, ...]:
+    """`LLM_GATEWAY_RETRY_DELAYS`: comma-separated seconds. Unset means the default; empty means no retry."""
+    if text is None:
+        return DEFAULT_RETRY_DELAYS
+    return tuple(float(part) for part in text.split(",") if part.strip())
+
 
 class GatewayUnavailable(RuntimeError):
     """No provider could answer (REQ-07): the investigation must stop and name the gateway as the cause."""
@@ -42,7 +51,7 @@ def _error(response: httpx.Response) -> tuple[str, str]:
 class GatewayLLM:
     def __init__(self, url: str, key: str, timeout: float = 150.0,  # outwaits the gateway total (120 s)
                  transport: httpx.BaseTransport | None = None,
-                 retry_delays: tuple[float, ...] = (30, 60, 120),
+                 retry_delays: tuple[float, ...] = DEFAULT_RETRY_DELAYS,
                  sleep: Callable[[float], None] = time.sleep):
         self._url = url.rstrip("/")
         self._retry_delays, self._sleep = retry_delays, sleep

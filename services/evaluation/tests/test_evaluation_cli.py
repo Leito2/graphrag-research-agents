@@ -113,6 +113,27 @@ def test_the_gateway_key_never_shows_in_settings(tmp_path):
     )
 
 
+def test_the_gateway_retry_delays_default_to_30_60_120_seconds_when_the_variable_is_unset(tmp_path):
+    from evaluation.settings import EvalSettings
+
+    assert EvalSettings.from_env({"VAULT_PATH": "/v"}, tmp_path).gateway_retry_delays == (30, 60, 120)
+
+
+def test_an_empty_gateway_retry_delays_variable_means_no_retry(tmp_path):
+    from evaluation.settings import EvalSettings
+
+    for blank in ("", "  "):
+        env = {"VAULT_PATH": "/v", "LLM_GATEWAY_RETRY_DELAYS": blank}
+        assert EvalSettings.from_env(env, tmp_path).gateway_retry_delays == ()
+
+
+def test_the_gateway_retry_delays_are_read_as_comma_separated_seconds(tmp_path):
+    from evaluation.settings import EvalSettings
+
+    env = {"VAULT_PATH": "/v", "LLM_GATEWAY_RETRY_DELAYS": "5, 10"}
+    assert EvalSettings.from_env(env, tmp_path).gateway_retry_delays == (5.0, 10.0)
+
+
 def test_req_30_31_generate_review_and_apply_verdicts(setup, capsys):
     _, _, repo, home, _ = setup
     _, out = run(setup, ["snapshot", "--date", "20261125"], capsys)

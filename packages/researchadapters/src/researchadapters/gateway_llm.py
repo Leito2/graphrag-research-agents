@@ -11,9 +11,10 @@ import httpx
 from researchcore.ports import Completion, LLMOutputError, LLMRequestRejected, UntrustedContentBlocked
 
 _UNAVAILABLE = {402, 503, 504}          # budget exhausted, no provider left, total timeout
-# Over the rate limit, or every open link failed the schema (often the mock while the gateway's breaker on a
-# busy provider is open): waiting lets the breaker half-open and the provider answer again.
-_RETRYABLE = {"rate_limit_exceeded", "invalid_structured_output"}
+# Over the rate limit, out of time (a slow local link), or every open link failed the schema (often the mock
+# while the gateway's breaker on a busy provider is open): waiting lets the breaker half-open and the provider
+# answer again.
+_RETRYABLE = {"rate_limit_exceeded", "invalid_structured_output", "upstream_timeout"}
 
 
 class GatewayUnavailable(RuntimeError):
@@ -39,7 +40,7 @@ def _error(response: httpx.Response) -> tuple[str, str]:
 
 
 class GatewayLLM:
-    def __init__(self, url: str, key: str, timeout: float = 120.0,
+    def __init__(self, url: str, key: str, timeout: float = 150.0,  # outwaits the gateway total (120 s)
                  transport: httpx.BaseTransport | None = None,
                  retry_delays: tuple[float, ...] = (30, 60, 120),
                  sleep: Callable[[float], None] = time.sleep):

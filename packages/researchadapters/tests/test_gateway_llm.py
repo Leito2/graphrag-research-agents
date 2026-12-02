@@ -176,3 +176,14 @@ def test_by_default_a_client_waits_before_giving_up_on_a_busy_gateway():
     with pytest.raises(GatewayRequestError, match="429"):
         llm.complete("answer", [])
     assert waits == [30, 60, 120]
+
+
+def test_a_gateway_timeout_is_retried_too_and_the_client_outwaits_the_gateway():
+    waits = []
+    slow = httpx.Response(504, json={"error": {"message": "no answer in 120 s", "code": "upstream_timeout"}})
+    good = ok()(httpx.Request("POST", "http://gw.test"))
+    llm = GatewayLLM("http://gw.test/v1", "k", transport=httpx.MockTransport(replies(slow, good)),
+                     sleep=waits.append)
+    assert llm.complete("answer", []).model == "gemma-4-31b-it"
+    assert waits == [30]
+    assert llm._client.timeout.read > 120  # the gateway's own total timeout answers first, with a 504

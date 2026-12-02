@@ -29,8 +29,36 @@ with known ground truth: B0 (`vector`), B2 (`local`) and B3 (`global`). The tabl
 `scripts/readme_table.py` from `docs/results/eval-summary.json`, which holds aggregate scores only (never question or
 note text). A test checks that the table matches the file.
 
+In short: following links one hop (B2) raises multi-hop correctness by 17.2 points over vector search, and lowers
+one-hop by the same amount, because half of the 8 evidence slots go to neighbors. Global mode (B3) does not work
+yet with the small model that answered (see Limitations).
+
 <!-- eval:start -->
-Pending: this table is filled from the real `make eval` runs (see [`Makefile`](Makefile): `eval`, `eval-summary`, `readme-table`). No numbers are shown until those runs exist.
+Snapshot 20261201-dcfc5d1c, 97 questions, scored on 2026-12-02. Rates are percentages with one decimal; the figure in brackets is the difference to B0 in percentage points. `n/a` means the metric does not apply. Modes: B0 = vector, B2 = local, B3 = global.
+
+| Question type | Mode | Questions | Correctness | Citation precision | Abstained |
+|---|---|---|---|---|---|
+| one_hop | B0 | 29 | 58.6% | 50.2% | 37.9% |
+| one_hop | B2 | 29 | 41.4% (-17.2 pp) | 44.9% (-5.3 pp) | 55.2% (+17.2 pp) |
+| one_hop | B3 | 29 | 0.0% (-58.6 pp) | n/a | 100.0% (+62.1 pp) |
+| multi_hop | B0 | 29 | 48.3% | 71.1% | 51.7% |
+| multi_hop | B2 | 29 | 65.5% (+17.2 pp) | 62.8% (-8.2 pp) | 31.0% (-20.7 pp) |
+| multi_hop | B3 | 29 | 3.4% (-44.8 pp) | 0.0% (-71.1 pp) | 96.6% (+44.8 pp) |
+| comparison | B0 | 14 | 50.0% | 61.9% | 50.0% |
+| comparison | B2 | 14 | 42.9% (-7.1 pp) | 65.2% (+3.3 pp) | 50.0% (0.0 pp) |
+| comparison | B3 | 14 | 0.0% (-50.0 pp) | n/a | 100.0% (+50.0 pp) |
+| global | B0 | 10 | 30.0% | 31.9% | 50.0% |
+| global | B2 | 10 | 30.0% (0.0 pp) | 45.8% (+14.0 pp) | 60.0% (+10.0 pp) |
+| global | B3 | 10 | 10.0% (-20.0 pp) | 60.2% (+28.4 pp) | 80.0% (+30.0 pp) |
+| unanswerable | B0 | 15 | n/a | n/a | 93.3% |
+| unanswerable | B2 | 15 | n/a | n/a | 100.0% (+6.7 pp) |
+| unanswerable | B3 | 15 | n/a | n/a | 100.0% (+6.7 pp) |
+
+| Mode | Abstention F1 | Hidden-link Recall@10 |
+|---|---|---|
+| B0 | 0.42 | 46.5% |
+| B2 | 0.44 | 47.1% |
+| B3 | 0.28 | n/a |
 <!-- eval:end -->
 
 ## The problem
@@ -252,7 +280,14 @@ Notes:
 - **Search is noisy.** The web round can fetch pages that are irrelevant, unreadable (PDFs) or blocked by
   robots.txt. The note lists the dropped pages instead of hiding them. One engine of the metasearch can be down.
 - **Small demo vault.** 44 notes show the flow; they say nothing about performance on a vault of a thousand notes.
-- **Results are pending.** The evaluation table is empty until the real `make eval` runs are done and reviewed.
+- **Results come from a small model.** Google returned HTTP 503 for `gemma-4-31b-it` for hours, so nearly every
+  answer in the evaluation came from the local fallback `gemma3:4b`, which is also the judge. The judge agreed
+  with the hand review on 6 of 9 sampled questions (kappa 0.0). Read the table as a comparison between modes
+  under the same model and judge, not as absolute quality. The set is small (97 questions) and has no confidence
+  intervals.
+- **Global mode did not work yet.** B3 abstained on 80% of the global questions: the per-community partial answers
+  were one or two sentences, and the 4B model declined to answer from them. 28 communities over about a thousand
+  notes are also coarse. Longer partial answers, a finer Leiden level and a larger model are the next steps.
 - **No UI or API yet.** Approval is in the terminal; `services/api` is a placeholder.
 - **MVP scope.** Contradiction detection between notes, a concept layer, scholar search, code and vision are not
   built. The Fact-Auditor checks stale citations and claim support.

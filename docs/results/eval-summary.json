@@ -1,0 +1,175 @@
+{
+ "date": "2026-12-02",
+ "snapshot_id": "20261201-dcfc5d1c",
+ "questions": 97,
+ "modes": {
+  "vector": {
+   "alias": "B0",
+   "questions": 97,
+   "abstention_f1": 0.417910447761194,
+   "recall_at_10": 0.4652567975830816,
+   "per_type": {
+    "one_hop": {
+     "questions": 29,
+     "abstained": 0.3793103448275862,
+     "correctness": 0.5862068965517241,
+     "citation_precision": 0.5018518518518519
+    },
+    "multi_hop": {
+     "questions": 29,
+     "abstained": 0.5172413793103449,
+     "correctness": 0.4827586206896552,
+     "citation_precision": 0.7107142857142857
+    },
+    "comparison": {
+     "questions": 14,
+     "abstained": 0.5,
+     "correctness": 0.5,
+     "citation_precision": 0.6190476190476191
+    },
+    "global": {
+     "questions": 10,
+     "abstained": 0.5,
+     "correctness": 0.3,
+     "citation_precision": 0.31857142857142856
+    },
+    "unanswerable": {
+     "questions": 15,
+     "abstained": 0.9333333333333333,
+     "correctness": null,
+     "citation_precision": null
+    }
+   }
+  },
+  "local": {
+   "alias": "B2",
+   "questions": 97,
+   "abstention_f1": 0.4411764705882353,
+   "recall_at_10": 0.47129909365558914,
+   "per_type": {
+    "one_hop": {
+     "questions": 29,
+     "abstained": 0.5517241379310345,
+     "correctness": 0.41379310344827586,
+     "citation_precision": 0.44871794871794873
+    },
+    "multi_hop": {
+     "questions": 29,
+     "abstained": 0.3103448275862069,
+     "correctness": 0.6551724137931034,
+     "citation_precision": 0.6283333333333333
+    },
+    "comparison": {
+     "questions": 14,
+     "abstained": 0.5,
+     "correctness": 0.42857142857142855,
+     "citation_precision": 0.6523809523809524
+    },
+    "global": {
+     "questions": 10,
+     "abstained": 0.6,
+     "correctness": 0.3,
+     "citation_precision": 0.4583333333333333
+    },
+    "unanswerable": {
+     "questions": 15,
+     "abstained": 1,
+     "correctness": null,
+     "citation_precision": null
+    }
+   },
+   "vs_b0": {
+    "one_hop": {
+     "correctness": -17.2,
+     "citation_precision": -5.3,
+     "abstained": 17.2
+    },
+    "multi_hop": {
+     "correctness": 17.2,
+     "citation_precision": -8.2,
+     "abstained": -20.7
+    },
+    "comparison": {
+     "correctness": -7.1,
+     "citation_precision": 3.3,
+     "abstained": 0.0
+    },
+    "global": {
+     "correctness": 0.0,
+     "citation_precision": 14.0,
+     "abstained": 10.0
+    },
+    "unanswerable": {
+     "correctness": null,
+     "citation_precision": null,
+     "abstained": 6.7
+    }
+   }
+  },
+  "global": {
+   "alias": "B3",
+   "questions": 97,
+   "abstention_f1": 0.27522935779816515,
+   "recall_at_10": null,
+   "per_type": {
+    "one_hop": {
+     "questions": 29,
+     "abstained": 1,
+     "correctness": 0,
+     "citation_precision": null
+    },
+    "multi_hop": {
+     "questions": 29,
+     "abstained": 0.9655172413793104,
+     "correctness": 0.034482758620689655,
+     "citation_precision": 0.0
+    },
+    "comparison": {
+     "questions": 14,
+     "abstained": 1,
+     "correctness": 0,
+     "citation_precision": null
+    },
+    "global": {
+     "questions": 10,
+     "abstained": 0.8,
+     "correctness": 0.1,
+     "citation_precision": 0.6022727272727273
+    },
+    "unanswerable": {
+     "questions": 15,
+     "abstained": 1,
+     "correctness": null,
+     "citation_precision": null
+    }
+   },
+   "vs_b0": {
+    "one_hop": {
+     "correctness": -58.6,
+     "citation_precision": null,
+     "abstained": 62.1
+    },
+    "multi_hop": {
+     "correctness": -44.8,
+     "citation_precision": -71.1,
+     "abstained": 44.8
+    },
+    "comparison": {
+     "correctness": -50.0,
+     "citation_precision": null,
+     "abstained": 50.0
+    },
+    "global": {
+     "correctness": -20.0,
+     "citation_precision": 28.4,
+     "abstained": 30.0
+    },
+    "unanswerable": {
+     "correctness": null,
+     "citation_precision": null,
+     "abstained": 6.7
+    }
+   }
+  }
+ }
+}

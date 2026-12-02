@@ -1,0 +1,26 @@
+{
+ "version": "v0",
+ "snapshot_id": "20261201-dcfc5d1c",
+ "seed": 13,
+ "questions": 100,
+ "per_type": {
+  "one_hop": 30,
+  "multi_hop": 30,
+  "comparison": 15,
+  "global": 10,
+  "unanswerable": 15
+ },
+ "generators": [
+  "generate:groq:openai/gpt-oss-120b",
+  "generate:ollama:qwen3:1.7b"
+ ],
+ "reviewed": 10,
+ "kept": 95,
+ "rejection_rates": {
+  "one_hop": 0.3333333333333333,
+  "multi_hop": 0.3333333333333333,
+  "comparison": 1.0,
+  "global": 1.0,
+  "unanswerable": 0.0
+ }
+}

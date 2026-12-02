@@ -1,0 +1,68 @@
+{
+ "run_id": "v1-vector-20261202-115914",
+ "snapshot_id": "20261201-dcfc5d1c",
+ "set_version": "v1",
+ "mode": "vector",
+ "aliases": {
+  "answer": "answer",
+  "judge": "judge"
+ },
+ "models": {
+  "answer": [
+   "gemma-4-31b-it",
+   "gemma3:4b"
+  ],
+  "judge": [
+   "gemma3:4b"
+  ]
+ },
+ "questions": 97,
+ "per_type": {
+  "one_hop": {
+   "questions": 29,
+   "abstained": 0.3793103448275862,
+   "correctness": 0.5862068965517241,
+   "citation_precision": 0.5018518518518519
+  },
+  "multi_hop": {
+   "questions": 29,
+   "abstained": 0.5172413793103449,
+   "correctness": 0.4827586206896552,
+   "citation_precision": 0.7107142857142857
+  },
+  "comparison": {
+   "questions": 14,
+   "abstained": 0.5,
+   "correctness": 0.5,
+   "citation_precision": 0.6190476190476191
+  },
+  "global": {
+   "questions": 10,
+   "abstained": 0.5,
+   "correctness": 0.3,
+   "citation_precision": 0.31857142857142856
+  },
+  "unanswerable": {
+   "questions": 15,
+   "abstained": 0.9333333333333333,
+   "correctness": null,
+   "citation_precision": null
+  }
+ },
+ "abstention_f1": 0.417910447761194,
+ "recall_at_10": 0.4652567975830816,
+ "judge_agreement": {
+  "pairs": 9,
+  "agreement": 0.6666666666666666,
+  "kappa": 0.0
+ },
+ "tokens": {
+  "prompt": 279926,
+  "completion": 15115
+ },
+ "valid": true,
+ "invalid_reason": "",
+ "degraded_calls": 0,
+ "baseline": null,
+ "vs_baseline": null
+}

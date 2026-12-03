@@ -36,6 +36,18 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 12
+      postgres:                             # LangGraph checkpointer for the ask/deep-research resume tests
+        image: postgres:17
+        env:
+          POSTGRES_DB: research
+          POSTGRES_USER: research
+          POSTGRES_PASSWORD: research
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U research"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6

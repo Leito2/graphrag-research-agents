@@ -18,22 +18,31 @@ uv run lint-imports                   # hexagonal import contracts
 uv run ruff check .                   # make lint (also runs lint-imports; CI runs ruff, lint-imports, pytest)
 uv run ruff format .                  # make fmt
 uv run pytest -q --cov                # unit + contract tests with the 80% coverage gate (what CI runs)
-uv run pytest -m integration -q       # needs `docker compose --profile test up -d neo4j-test` (port 7688, wiped by every test) and downloads the e5 model once
+uv run pytest -m integration -q       # needs neo4j-test (port 7688, wiped by every test) + postgres; SearXNG optional (its test skips); downloads e5 once
 python scripts/doctor.py              # make doctor — prerequisite check
 uv run python -m ingest full|watch|report   # make index|watch|report — index the vault, keep it fresh, list gaps
-uv run python -m evaluation snapshot|hidden-links|index|generate|review|run   # make eval-* / eval (GRA-002)
+uv run python -m evaluation snapshot|hidden-links|index|generate|review|run|communities|summary   # make eval-* / eval
+uv run python -m agents ask|research|resume   # make ask|research Q="..." — approval happens in the terminal
+uv run python -m mcp_servers vault|graph      # read-only MCP servers over stdio
+python scripts/demo.py [resume]              # make demo — demo/vault in neo4j-test, one ask + one research
 docker compose --profile core up -d   # make up PROFILE=core|full — Neo4j, Postgres, Redis, SearXNG, llm-gateway
 ```
 
-`make ask|audit` are placeholders that fail until later milestones (PLAN §13). Ruff line length is 110.
+`make audit` is a placeholder that fails until a later milestone (PLAN §13). Ruff line length is 110.
 Default `pytest` runs skip `integration` tests (they need Docker), so a plain run stays fast and offline.
 
-## Current state (M1, GRA-001 implemented)
+## Current state (MVP closed, 2026-12-02)
 
-`packages/` and `services/ingest` have code (parser, chunker, resolver, `Indexer`, Neo4j graph and vector adapters, e5
-embedder, watcher and CLI); `services/{agents,api,mcp}` and `eval/` are placeholders. Active harness task is in
-`.harness/tasks.json`: GRA-001 (M1 vault indexing) is done with its tasks T1–T9 and waits for `verify`. The MVP scope
-is in PLAN §13.
+GRA-001 – GRA-006 are archived in `.harness/tasks.json` (specs copied to `.harness/memory/sessions/`); no task is
+in progress. Built: indexing (`ingest`), evaluation B0/B2/B3 (`evaluation`), the `ask` and `deep-research` agents
+(`agents`), read-only MCP servers (`services/mcp`, package `mcp_servers`) and `make demo`. `services/api` is still a
+placeholder. Real results: `docs/results/eval-summary.json` and the README table. Open after the MVP (see
+`.harness/specs/mvp-presentation/review.md`): rerun the evals with `gemma-4-31b-it` and a separate judge, F7 (B3
+abstains), F8 (`comparison-011`). `eval/snapshot/` holds real note paths and stays out of git.
+
+Gotcha: `GatewayLLM` retries 429/502/504 after `LLM_GATEWAY_RETRY_DELAYS` (default `30,60,120` s). Anything run
+against the gateway mock sets it to `""`, since the mock never returns structured output and every call would wait
+210 s.
 
 ## Architecture (hexagonal, ADR-012 / `docs/adr/0002-hexagonal-core.md`)
 

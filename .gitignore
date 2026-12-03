@@ -40,3 +40,6 @@ Thumbs.db
 # Demo vault: approved research notes are written here by the agents (never committed)
 demo/vault/99 - Research Agent/
 demo/vault/.obsidian/
+
+# test coverage data
+.coverage

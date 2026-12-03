@@ -1,13 +1,80 @@
 # GraphRAG Study Research Agents
 
-A research assistant for an **Obsidian study vault**. Your wikilinks already form a graph. This project indexes that
-graph (deterministically, never with an LLM), retrieves over it (vector, local and global GraphRAG), and answers
-your questions and researches the web with agents. Every result is a **cited note**: each claim points to the
-chunk or web page that backs it, or the answer is an explicit "insufficient evidence". Nothing is written to your
-vault until you approve it, and then only into one dedicated folder.
+[![CI](https://github.com/Leito2/graphrag-research-agents/actions/workflows/ci.yml/badge.svg)](https://github.com/Leito2/graphrag-research-agents/actions/workflows/ci.yml)
+![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
+![Coverage 90%](https://img.shields.io/badge/coverage-90%25-brightgreen)
+[![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 
-Built spec-first: EARS requirements, one test per requirement, and an SDD harness with human gates
-(`.harness/`, [`AGENTS.md`](AGENTS.md)). The full design is in [`PLAN.md`](PLAN.md) (Spanish).
+A research assistant for an **Obsidian study vault** of about a thousand notes. It reads the vault as a knowledge
+graph, answers questions with a **citation for every claim**, researches the web for what the notes do not cover
+yet, and **writes nothing until a human approves it**.
+
+## In plain words
+
+Study notes link to each other: a note on "GraphRAG" links to "Neo4j" and "embeddings". Most AI assistants ignore
+those links and only look for similar text. This project keeps them as a graph and uses them to find evidence.
+Then it measures, with questions whose answers are known, whether the graph actually helps. It does for questions
+that need two connected notes (+17.2 points), and it costs points on questions that need only one. Both results
+are reported below.
+
+Every answer cites the exact passage it comes from, or says "insufficient evidence" instead of guessing. The
+vault is never modified: approved notes go into one dedicated folder. Private notes never leave the machine.
+
+## At a glance
+
+All figures are measured on the real vault or by the test suite. Sources:
+[indexing review](.harness/memory/sessions/GRA-001/review.md), [evaluation summary](docs/results/eval-summary.json),
+[MVP review](.harness/memory/sessions/GRA-006/review.md).
+
+| What | Result |
+|---|---|
+| Notes indexed from the real vault | 1,001, with 0 frontmatter errors |
+| Text chunks with local embeddings | 21,210 |
+| From saving a note to finding it in search | 1.78 s (budget: 10 s) |
+| Re-index of an unchanged vault | 18 s, 0 new embeddings |
+| Multi-hop correctness, graph (B2) vs vector (B0) | 65.5% vs 48.3% (+17.2 pp) |
+| Unanswerable questions correctly refused | 93.3% (B0), 100% (B2) |
+| Tests | 535 (494 unit and contract, 41 integration on real Neo4j and Postgres); coverage 90.33% |
+
+## What this project shows
+
+- **GraphRAG end to end.** A deterministic graph built from wikilinks (never extracted by an LLM), three retrieval
+  modes (vector, one hop over links, Leiden communities), and a controlled comparison between them.
+- **Agents that can be trusted.** LangGraph workflows with a deterministic router, a Fact-Auditor that checks each
+  claim against its evidence, and a human-approval step that survives a restart (Postgres checkpoints).
+- **Honest evaluation.** Ground-truth questions, a hand review before any metric, rules that throw away invalid
+  runs, an LLM judge checked against human verdicts, and negative results reported next to the positive one.
+- **Engineering habits.** Hexagonal architecture enforced in CI, one test per requirement, TDD, privacy by
+  default, every LLM call through a gateway, and CI that runs the integration tests on real databases.
+- **Interoperability.** Two MCP servers expose the vault and the graph, read-only, to Claude Code or any MCP client.
+
+## Tech stack
+
+| Layer | Tools |
+|---|---|
+| Language and tooling | Python 3.12, uv workspace, pytest + pytest-cov, ruff, import-linter, GitHub Actions |
+| Graph and vectors | Neo4j 2026.10 (Cypher, GDS Leiden communities, native vector index) |
+| Embeddings | `intfloat/multilingual-e5-small` through fastembed, local on CPU |
+| Agents | LangGraph 1.2, Postgres 17 checkpointer, Pydantic contracts |
+| Models | Through [`llm-gateway`](https://github.com/Leito2/llm-gateway), my own OpenAI-compatible gateway: `gemma-4-31b-it` (Google), `gpt-oss-120b` (Groq, question generation), `gemma3:4b` and `qwen3:1.7b` (Ollama, local fallback) |
+| Web research | Self-hosted SearXNG, httpx, trafilatura (page text), robots.txt respected |
+| Interfaces | CLI (rich), MCP SDK 2.3 over stdio |
+| Infrastructure | Docker Compose, Redis 8 (gateway cache) |
+
+Considered and dropped: **Qdrant** (vectors stay in Neo4j for the MVP: one database fewer, ADR-016), **Tavily**
+(replaced by self-hosted search, ADR-007), and an **LLM-extracted graph** (links are exact and free, ADR-001).
+
+## How it was built
+
+Spec-driven development, from 2026-10-06 to 2026-12-02 (about 140 commits). Six features (GRA-001 to GRA-006) each
+went through the same phases: proposal, EARS requirements, design, tasks, TDD, verify and archive. A human approved
+the requirements and the design before any code. Every requirement has a test named after it (`test_req_54_*`),
+and each feature ends with a review that maps requirements to tests and lists deviations and findings
+([`.harness/memory/sessions/`](.harness/memory/sessions)).
+
+Running on real data found what unit tests missed: the first question set leaned on its source notes and was
+discarded; a small model refused to answer even when it cited evidence; a retry change hung the integration suite.
+Each one became a fix with a test and a line in its review.
 
 ## TL;DR
 
@@ -29,9 +96,17 @@ with known ground truth: B0 (`vector`), B2 (`local`) and B3 (`global`). The tabl
 `scripts/readme_table.py` from `docs/results/eval-summary.json`, which holds aggregate scores only (never question or
 note text). A test checks that the table matches the file.
 
-In short: following links one hop (B2) raises multi-hop correctness by 17.2 points over vector search, and lowers
-one-hop by the same amount, because half of the 8 evidence slots go to neighbors. Global mode (B3) does not work
-yet with the small model that answered (see Limitations).
+How to read it:
+
+- **The graph helps where it should.** Questions that need two connected notes (multi-hop): 48.3% correct with
+  vector search, 65.5% when retrieval also follows links one hop (+17.2 points).
+- **It has a cost.** Questions answered by a single note (one-hop) drop by the same 17.2 points, because half of
+  the 8 evidence slots go to linked notes. That share is a design value to tune, not a bug.
+- **It refuses instead of inventing.** On questions the vault cannot answer, B0 abstained 93.3% of the time and
+  B2 100%.
+- **Global mode (B3) does not work yet** with the small model that answered: it abstained on most questions.
+- **Same model, same prompt, same judge** for all three modes, so the comparison is fair; the absolute numbers are
+  low because a 4B local model answered (see [Limitations](#limitations)).
 
 <!-- eval:start -->
 Snapshot 20261201-dcfc5d1c, 97 questions, scored on 2026-12-02. Rates are percentages with one decimal; the figure in brackets is the difference to B0 in percentage points. `n/a` means the metric does not apply. Modes: B0 = vector, B2 = local, B3 = global.
@@ -270,7 +345,8 @@ Notes:
   indexed. Review `.env.example` before the first run: with `VAULT_CLOUD_CONSENT=true`, vault excerpts go to the
   cloud models behind the gateway.
 - `make test`, `make lint` and CI (`.github/workflows/ci.yml`) run the unit and contract tests with an 80% coverage
-  gate. Integration tests need `neo4j-test` (`docker compose --profile test up -d neo4j-test`).
+  gate. CI also runs the integration tests on real Neo4j and Postgres. Locally they need `neo4j-test` and
+  `postgres` (`docker compose --profile test --profile core up -d neo4j-test postgres`).
 
 ## Limitations
 
